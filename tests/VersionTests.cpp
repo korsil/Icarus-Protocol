@@ -83,4 +83,10 @@ TEST_SUITE("unit")
 		CHECK(Hex(icarus::protocol::kProtocolVersion) ==
 		      VersionOf(ICARUS_PROTOCOL_SCHEMA_DIR, work));
 	}
+
+	TEST_CASE("The short protocol version is the first 8 of its 16 hex digits")
+	{
+		CHECK(Hex(icarus::protocol::kProtocolVersion).substr(0, 8) ==
+		      icarus::protocol::kProtocolVersionShort);
+	}
 }
