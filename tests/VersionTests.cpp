@@ -1,0 +1,86 @@
+#include <icarus/protocol/Codec.h>
+
+#include <doctest/doctest.h>
+
+#include <cinttypes>
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <string>
+
+namespace
+{
+
+	namespace fs = std::filesystem;
+
+	std::string Quoted(const fs::path &path)
+	{
+		return "\"" + path.string() + "\"";
+	}
+
+	void Run(const std::string &command)
+	{
+		INFO(command);
+#ifdef _WIN32
+		// cmd.exe drops the first and the last quote of a command line that
+		// starts with one.
+		REQUIRE(std::system(("\"" + command + "\"").c_str()) == 0);
+#else
+		REQUIRE(std::system(command.c_str()) == 0);
+#endif
+	}
+
+	std::string Read(const fs::path &file)
+	{
+		std::ifstream in(file, std::ios::binary);
+		REQUIRE(in);
+		return { std::istreambuf_iterator<char>(in),
+			     std::istreambuf_iterator<char>() };
+	}
+
+	// An empty directory of its own for each test case, kept after the run.
+	fs::path Scratch(const char *name)
+	{
+		const fs::path dir = fs::path(ICARUS_PROTOCOL_SCRATCH) / name;
+		fs::remove_all(dir);
+		fs::create_directories(dir);
+		return dir;
+	}
+
+	// The protocol version by its definition: the first 64 bits of a SHA-256
+	// over the descriptor set protoc writes for the schema files in
+	// `schemaDir`, with no source info and no imports, as 16 hex digits.
+	std::string VersionOf(const fs::path &schemaDir, const fs::path &work)
+	{
+		const fs::path set = work / "schema.binpb";
+		const fs::path sum = work / "schema.sha256";
+		Run(Quoted(ICARUS_PROTOCOL_PROTOC) + " -I " + Quoted(schemaDir) + " " +
+		    Quoted("--descriptor_set_out=" + set.string()) + " " +
+		    ICARUS_PROTOCOL_SCHEMA);
+		Run(Quoted(ICARUS_PROTOCOL_CMAKE) + " -E sha256sum " + Quoted(set) +
+		    " > " + Quoted(sum));
+		return Read(sum).substr(0, 16);
+	}
+
+	std::string Hex(std::uint64_t version)
+	{
+		char hex[17];
+		std::snprintf(hex, sizeof hex, "%016" PRIx64, version);
+		return hex;
+	}
+
+} // namespace
+
+TEST_SUITE("unit")
+{
+	TEST_CASE("The protocol version is the first 64 bits of a SHA-256 over the "
+	          "schema's descriptor set")
+	{
+		const fs::path work = Scratch("definition");
+		CHECK(Hex(icarus::protocol::kProtocolVersion) ==
+		      VersionOf(ICARUS_PROTOCOL_SCHEMA_DIR, work));
+	}
+}
