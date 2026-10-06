@@ -3,6 +3,7 @@
 #include <doctest/doctest.h>
 
 #include <cinttypes>
+#include <cstddef>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
