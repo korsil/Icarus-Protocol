@@ -1,0 +1,56 @@
+#include <icarus/protocol/Codec.h>
+
+namespace icarus::protocol
+{
+
+	namespace
+	{
+
+		template <typename Packet>
+		bool EncodeEnvelope(const Packet &packet, std::string &out)
+		{
+			const std::size_t length = packet.ByteSizeLong();
+			AppendLengthPrefix(out, length);
+			const std::size_t start = out.size();
+			out.resize(start + length);
+			// Writes exactly the `length` bytes ByteSizeLong just cached.
+			static_cast<void>(packet.SerializeWithCachedSizesToArray(
+			    reinterpret_cast<std::uint8_t *>(out.data() + start)));
+			return true;
+		}
+
+	} // namespace
+
+	DecodeResult Decode(const std::uint8_t *, std::size_t,
+	                    client::ClientPacket &)
+	{
+		return { DecodeStatus::Malformed, 0, MalformedReason::None };
+	}
+
+	DecodeResult Decode(const std::uint8_t *, std::size_t,
+	                    server::ServerPacket &)
+	{
+		return { DecodeStatus::Malformed, 0, MalformedReason::None };
+	}
+
+	bool Encode(const client::ClientPacket &packet, std::string &out)
+	{
+		return EncodeEnvelope(packet, out);
+	}
+
+	bool Encode(const server::ServerPacket &packet, std::string &out)
+	{
+		return EncodeEnvelope(packet, out);
+	}
+
+	void AppendLengthPrefix(std::string &out, std::uint64_t length)
+	{
+		while (length >= 0x80)
+		{
+			out.push_back(static_cast<char>(length | 0x80));
+			length >>= 7;
+		}
+		out.push_back(static_cast<char>(length));
+	}
+
+} // namespace icarus::protocol

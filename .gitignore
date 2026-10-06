@@ -1,0 +1,5 @@
+# Build trees, one per preset
+build/
+
+# Personal paths and presets
+CMakeUserPresets.json

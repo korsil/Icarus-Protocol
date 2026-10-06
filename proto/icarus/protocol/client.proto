@@ -1,0 +1,25 @@
+// Client packets: what a client sends to a core.
+edition = "2024";
+
+package icarus.protocol.client;
+
+// A zero costs no bytes on the wire. A field that must tell "absent" from 0
+// sets EXPLICIT.
+option features.field_presence = IMPLICIT;
+
+// One client packet. The field number of each packet is its packet id:
+// 1-15 (one-byte tags) for the most frequent packets, then blocks of 100 from
+// 100 upward (100-199 session, 200-299 characters, ...), all within 2047.
+// Ids are never reused.
+message ClientPacket {
+  oneof packet {
+    Hello hello = 100;
+  }
+}
+
+// The first packet on every connection. Frozen: two different protocol
+// versions must both understand it, so its id and fields never change.
+message Hello {
+  // The hash of the schema the client was built with.
+  fixed64 protocol_version = 1;
+}
