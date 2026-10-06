@@ -59,6 +59,11 @@ namespace icarus::protocol
 			{
 				return Malformed(MalformedReason::OverCap);
 			}
+			// Only a varint with a redundant high byte ends in a zero byte.
+			if (prefix > 1 && data[prefix - 1] == 0)
+			{
+				return Malformed(MalformedReason::BadLength);
+			}
 			if (size - prefix < length)
 			{
 				return { DecodeStatus::NeedMore, prefix + length,
@@ -66,8 +71,17 @@ namespace icarus::protocol
 			}
 			if (!out.ParseFromArray(data + prefix, static_cast<int>(length)))
 			{
-				return { DecodeStatus::Malformed, 0,
-					     MalformedReason::ParseFailure };
+				return Malformed(MalformedReason::ParseFailure);
+			}
+			// Fields the envelope doesn't know are packet ids from another
+			// schema. Unknown fields inside a known packet are skipped.
+			if (!out.GetReflection()->GetUnknownFields(out).empty())
+			{
+				return Malformed(MalformedReason::UnknownId);
+			}
+			if (out.packet_case() == Packet::PACKET_NOT_SET)
+			{
+				return Malformed(MalformedReason::NoPacket);
 			}
 			return { DecodeStatus::Complete, prefix + length,
 				     MalformedReason::None };
