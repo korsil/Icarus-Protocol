@@ -44,7 +44,7 @@ TEST_SUITE("unit")
 
 		ClientPacket decoded;
 		const auto result =
-			icarus::protocol::Decode(golden.data(), golden.size(), decoded);
+		    icarus::protocol::Decode(golden.data(), golden.size(), decoded);
 		REQUIRE(result.status == DecodeStatus::Complete);
 		CHECK(result.size == golden.size());
 		REQUIRE(decoded.has_hello());
@@ -64,7 +64,7 @@ TEST_SUITE("unit")
 
 		ServerPacket packet;
 		packet.mutable_disconnect()->set_reason(
-			Disconnect::REASON_VERSION_MISMATCH);
+		    Disconnect::REASON_VERSION_MISMATCH);
 		packet.mutable_disconnect()->set_detail("v");
 		std::string encoded;
 		REQUIRE(icarus::protocol::Encode(packet, encoded));
@@ -72,7 +72,7 @@ TEST_SUITE("unit")
 
 		ServerPacket decoded;
 		const auto result =
-			icarus::protocol::Decode(golden.data(), golden.size(), decoded);
+		    icarus::protocol::Decode(golden.data(), golden.size(), decoded);
 		REQUIRE(result.status == DecodeStatus::Complete);
 		CHECK(result.size == golden.size());
 		REQUIRE(decoded.has_disconnect());

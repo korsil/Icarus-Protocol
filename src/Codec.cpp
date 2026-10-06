@@ -19,16 +19,50 @@ namespace icarus::protocol
 			return true;
 		}
 
+		constexpr std::size_t VarintSize(std::uint64_t value)
+		{
+			std::size_t bytes = 1;
+			for (; value >= 0x80; value >>= 7)
+			{
+				++bytes;
+			}
+			return bytes;
+		}
+
+		DecodeResult Malformed(MalformedReason reason)
+		{
+			return { DecodeStatus::Malformed, 0, reason };
+		}
+
 		template <typename Packet>
 		DecodeResult DecodeEnvelope(const std::uint8_t *data, std::size_t size,
-		                            Packet &out)
+		                            std::size_t cap, Packet &out)
 		{
+			// A length within the cap never takes more bytes than the cap.
+			const std::size_t maxPrefix = VarintSize(cap);
 			std::uint64_t length = 0;
 			std::size_t prefix = 0;
-			for (bool more = true; more && prefix < size; ++prefix)
+			for (bool more = true; more; ++prefix)
 			{
+				if (prefix == maxPrefix)
+				{
+					return Malformed(MalformedReason::OverCap);
+				}
+				if (prefix == size)
+				{
+					return { DecodeStatus::NeedMore, 0, MalformedReason::None };
+				}
 				length |= std::uint64_t{ data[prefix] & 0x7fu } << (7 * prefix);
 				more = (data[prefix] & 0x80) != 0;
+			}
+			if (length > cap)
+			{
+				return Malformed(MalformedReason::OverCap);
+			}
+			if (size - prefix < length)
+			{
+				return { DecodeStatus::NeedMore, prefix + length,
+					     MalformedReason::None };
 			}
 			if (!out.ParseFromArray(data + prefix, static_cast<int>(length)))
 			{
@@ -44,13 +78,13 @@ namespace icarus::protocol
 	DecodeResult Decode(const std::uint8_t *data, std::size_t size,
 	                    client::ClientPacket &out)
 	{
-		return DecodeEnvelope(data, size, out);
+		return DecodeEnvelope(data, size, kClientPacketCap, out);
 	}
 
 	DecodeResult Decode(const std::uint8_t *data, std::size_t size,
 	                    server::ServerPacket &out)
 	{
-		return DecodeEnvelope(data, size, out);
+		return DecodeEnvelope(data, size, kServerPacketCap, out);
 	}
 
 	bool Encode(const client::ClientPacket &packet, std::string &out)
