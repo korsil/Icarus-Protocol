@@ -43,10 +43,11 @@ TEST_SUITE("unit")
 	TEST_CASE("An envelope with an unknown packet id is malformed")
 	{
 		// Packet id 99 is in neither direction's schema.
-		const std::vector<std::uint8_t> unknown{ 0x03, // length
-			                                     0x98,
-			                                     0x06, // packet id 99, varint
-			                                     0x01 };
+		const std::vector<std::uint8_t> unknown{
+			0x03,       // length
+			0x98, 0x06, // packet id 99, varint
+			0x01        // value 1
+		};
 		CHECK(IsMalformed(DecodeAs<ClientPacket>(unknown),
 		                  MalformedReason::UnknownId));
 		CHECK(IsMalformed(DecodeAs<ServerPacket>(unknown),
