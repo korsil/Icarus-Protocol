@@ -84,8 +84,8 @@ SHA (its tag in a comment) and checked by SHA-256:
 
 Sources download once per machine into the user-wide CPM source cache that
 ReIcarus and the server share: `CPM_SOURCE_CACHE` if set (CMake variable or
-environment), else `%USERPROFILE%\.cache\CPM` on Windows and `~/.cache/CPM`
-elsewhere.
+environment), else `CPM` under `XDG_CACHE_HOME` if that is set, else
+`%USERPROFILE%\.cache\CPM` on Windows and `~/.cache/CPM` elsewhere.
 
 ## Using it from another repo
 
