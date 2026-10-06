@@ -60,6 +60,148 @@ namespace Packets
 		return fields;
 	}
 
+	inline void FillEveryField(google::protobuf::Message &message);
+
+	// Sets `field` of `message` to a value other than its default, or adds
+	// one if it is repeated. Strings hold a line break and a non-ASCII
+	// letter, so a test that prints a packet sees both.
+	inline void FillField(google::protobuf::Message &message,
+	                      const google::protobuf::FieldDescriptor *field)
+	{
+		using google::protobuf::FieldDescriptor;
+		const google::protobuf::Reflection *reflection =
+		    message.GetReflection();
+		const bool repeated = field->is_repeated();
+		switch (field->cpp_type())
+		{
+		case FieldDescriptor::CPPTYPE_INT32:
+			if (repeated)
+			{
+				reflection->AddInt32(&message, field, -1);
+			}
+			else
+			{
+				reflection->SetInt32(&message, field, -1);
+			}
+			break;
+		case FieldDescriptor::CPPTYPE_INT64:
+			if (repeated)
+			{
+				reflection->AddInt64(&message, field, -1);
+			}
+			else
+			{
+				reflection->SetInt64(&message, field, -1);
+			}
+			break;
+		case FieldDescriptor::CPPTYPE_UINT32:
+			if (repeated)
+			{
+				reflection->AddUInt32(&message, field, 1);
+			}
+			else
+			{
+				reflection->SetUInt32(&message, field, 1);
+			}
+			break;
+		case FieldDescriptor::CPPTYPE_UINT64:
+			if (repeated)
+			{
+				reflection->AddUInt64(&message, field, 1);
+			}
+			else
+			{
+				reflection->SetUInt64(&message, field, 1);
+			}
+			break;
+		case FieldDescriptor::CPPTYPE_FLOAT:
+			if (repeated)
+			{
+				reflection->AddFloat(&message, field, 90.5f);
+			}
+			else
+			{
+				reflection->SetFloat(&message, field, 90.5f);
+			}
+			break;
+		case FieldDescriptor::CPPTYPE_BOOL:
+			if (repeated)
+			{
+				reflection->AddBool(&message, field, true);
+			}
+			else
+			{
+				reflection->SetBool(&message, field, true);
+			}
+			break;
+		case FieldDescriptor::CPPTYPE_ENUM:
+		{
+			// The last value: 0 is unspecified, and a packet's enums have more.
+			const google::protobuf::EnumDescriptor *type = field->enum_type();
+			const int value = type->value(type->value_count() - 1)->number();
+			if (repeated)
+			{
+				reflection->AddEnumValue(&message, field, value);
+			}
+			else
+			{
+				reflection->SetEnumValue(&message, field, value);
+			}
+			break;
+		}
+		case FieldDescriptor::CPPTYPE_STRING:
+		{
+			const std::string value =
+			    field->type() == FieldDescriptor::TYPE_BYTES
+			        ? std::string("\x00\xff", 2)
+			        : std::string("T\xc3\xabst\n");
+			if (repeated)
+			{
+				reflection->AddString(&message, field, value);
+			}
+			else
+			{
+				reflection->SetString(&message, field, value);
+			}
+			break;
+		}
+		case FieldDescriptor::CPPTYPE_MESSAGE:
+			FillEveryField(repeated
+			                   ? *reflection->AddMessage(&message, field)
+			                   : *reflection->MutableMessage(&message, field));
+			break;
+		default:
+			FAIL("No value to fill " << field->full_name() << " with");
+		}
+	}
+
+	// Sets every field of `message`, and of the messages inside it, to a value
+	// other than its default, so each one is on the wire. Repeated fields get
+	// two elements.
+	inline void FillEveryField(google::protobuf::Message &message)
+	{
+		const google::protobuf::Descriptor *type = message.GetDescriptor();
+		for (int i = 0; i < type->field_count(); ++i)
+		{
+			const google::protobuf::FieldDescriptor *field = type->field(i);
+			for (int n = field->is_repeated() ? 2 : 1; n > 0; --n)
+			{
+				FillField(message, field);
+			}
+		}
+	}
+
+	// An envelope holding `packet`, one of PacketsOf<Envelope>(), with every
+	// field filled.
+	template <typename Envelope>
+	Envelope Filled(const google::protobuf::FieldDescriptor *packet)
+	{
+		Envelope envelope;
+		FillEveryField(
+		    *envelope.GetReflection()->MutableMessage(&envelope, packet));
+		return envelope;
+	}
+
 	// Grows `envelope` to exactly `size` bytes with an unknown field inside
 	// `packet`, the packet it holds. Decoders skip unknown fields inside a
 	// known packet.
