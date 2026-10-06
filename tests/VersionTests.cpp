@@ -10,6 +10,7 @@
 #include <fstream>
 #include <iterator>
 #include <string>
+#include <string_view>
 
 namespace
 {
@@ -41,6 +42,49 @@ namespace
 			     std::istreambuf_iterator<char>() };
 	}
 
+	void Write(const fs::path &file, const std::string &text)
+	{
+		std::ofstream out(file, std::ios::binary | std::ios::trunc);
+		REQUIRE(out);
+		out << text;
+	}
+
+	// Replaces every `from` in `file`, which has to hold at least one.
+	void Replace(const fs::path &file, std::string_view from,
+	             std::string_view to)
+	{
+		std::string text = Read(file);
+		std::size_t at = text.find(from);
+		REQUIRE(at != std::string::npos);
+		for (; at != std::string::npos; at = text.find(from, at + to.size()))
+		{
+			text.replace(at, from.size(), to);
+		}
+		Write(file, text);
+	}
+
+	// Turns CRLF line endings into LF, or LF into CRLF.
+	void SwapLineEndings(const fs::path &file)
+	{
+		const std::string text = Read(file);
+		const bool crlf = text.find("\r\n") != std::string::npos;
+		std::string swapped;
+		for (const char c : text)
+		{
+			if (c == '\r')
+			{
+				continue;
+			}
+			if (c == '\n' && !crlf)
+			{
+				swapped += '\r';
+			}
+			swapped += c;
+		}
+		REQUIRE(swapped != text);
+		Write(file, swapped);
+	}
+
 	// An empty directory of its own for each test case, kept after the run.
 	fs::path Scratch(const char *name)
 	{
@@ -48,6 +92,14 @@ namespace
 		fs::remove_all(dir);
 		fs::create_directories(dir);
 		return dir;
+	}
+
+	// A copy of the schema directory in `work`.
+	fs::path CopyOfSchema(const fs::path &work)
+	{
+		const fs::path copy = work / "proto";
+		fs::copy(ICARUS_PROTOCOL_SCHEMA_DIR, copy, fs::copy_options::recursive);
+		return copy;
 	}
 
 	// The protocol version by its definition: the first 64 bits of a SHA-256
@@ -88,5 +140,30 @@ TEST_SUITE("unit")
 	{
 		CHECK(Hex(icarus::protocol::kProtocolVersion).substr(0, 8) ==
 		      icarus::protocol::kProtocolVersionShort);
+	}
+
+	// The edits below go to Hello, whose text is frozen with its fields.
+	TEST_CASE("Comments and formatting leave the protocol version as it is")
+	{
+		const fs::path work = Scratch("formatting");
+		const std::string version = VersionOf(ICARUS_PROTOCOL_SCHEMA_DIR, work);
+		const fs::path copy = CopyOfSchema(work);
+		const fs::path client = copy / "icarus/protocol/client.proto";
+
+		SUBCASE("Comments changed and added")
+		{
+			Replace(client, "// ", "// Edited. ");
+			Replace(client, "message Hello {",
+			        "/* A new comment. */ message Hello { // And another.");
+		}
+		SUBCASE("Whitespace changed")
+		{
+			Replace(client, "message Hello {", "message  Hello\n\n{");
+			Replace(client, "fixed64 protocol_version = 1;",
+			        "fixed64\tprotocol_version=1 ;");
+		}
+		SUBCASE("Line endings swapped") { SwapLineEndings(client); }
+
+		CHECK(VersionOf(copy, work) == version);
 	}
 }
