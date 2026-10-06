@@ -166,4 +166,31 @@ TEST_SUITE("unit")
 
 		CHECK(VersionOf(copy, work) == version);
 	}
+
+	TEST_CASE("Renaming, renumbering or retyping a field changes the protocol "
+	          "version")
+	{
+		const fs::path work = Scratch("field");
+		const std::string version = VersionOf(ICARUS_PROTOCOL_SCHEMA_DIR, work);
+		const fs::path copy = CopyOfSchema(work);
+		const fs::path client = copy / "icarus/protocol/client.proto";
+
+		SUBCASE("Renamed")
+		{
+			Replace(client, "fixed64 protocol_version = 1;",
+			        "fixed64 schema_version = 1;");
+		}
+		SUBCASE("Renumbered")
+		{
+			Replace(client, "fixed64 protocol_version = 1;",
+			        "fixed64 protocol_version = 2;");
+		}
+		SUBCASE("Retyped")
+		{
+			Replace(client, "fixed64 protocol_version = 1;",
+			        "uint64 protocol_version = 1;");
+		}
+
+		CHECK(VersionOf(copy, work) != version);
+	}
 }
