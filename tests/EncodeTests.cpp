@@ -1,0 +1,67 @@
+#include "Packets.h"
+
+#include <icarus/protocol/Codec.h>
+
+#include <absl/base/log_severity.h>
+#include <absl/log/log_entry.h>
+#include <absl/log/log_sink.h>
+#include <absl/log/log_sink_registry.h>
+
+#include <doctest/doctest.h>
+
+#include <string>
+#include <vector>
+
+namespace
+{
+
+	using icarus::protocol::Encode;
+	using icarus::protocol::client::ClientPacket;
+	using icarus::protocol::server::ServerPacket;
+
+	// The error lines abseil logs while it's alive.
+	class LoggedErrors : public absl::LogSink
+	{
+	  public:
+		LoggedErrors() { absl::AddLogSink(this); }
+		~LoggedErrors() override { absl::RemoveLogSink(this); }
+		LoggedErrors(const LoggedErrors &) = delete;
+		LoggedErrors &operator=(const LoggedErrors &) = delete;
+
+		void Send(const absl::LogEntry &entry) override
+		{
+			if (entry.log_severity() >= absl::LogSeverity::kError)
+			{
+				lines.emplace_back(entry.text_message());
+			}
+		}
+
+		std::vector<std::string> lines;
+	};
+
+} // namespace
+
+TEST_SUITE("unit")
+{
+	TEST_CASE("An over-cap packet encodes to nothing, and is logged")
+	{
+		std::string out = "bytes already there";
+		LoggedErrors errors;
+
+		SUBCASE("A client packet of 4097 bytes")
+		{
+			ClientPacket packet;
+			Packets::PadTo(packet, *packet.mutable_hello(), 4097);
+			CHECK_FALSE(Encode(packet, out));
+		}
+		SUBCASE("A server packet of 65537 bytes")
+		{
+			ServerPacket packet;
+			Packets::PadTo(packet, *packet.mutable_disconnect(), 65537);
+			CHECK_FALSE(Encode(packet, out));
+		}
+
+		CHECK(out == "bytes already there");
+		CHECK(errors.lines.size() == 1);
+	}
+}

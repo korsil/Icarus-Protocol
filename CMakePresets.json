@@ -1,0 +1,101 @@
+{
+	"version": 6,
+	"cmakeMinimumRequired": {
+		"major": 3,
+		"minor": 25,
+		"patch": 0
+	},
+	"configurePresets": [
+		{
+			"name": "base",
+			"hidden": true,
+			"binaryDir": "${sourceDir}/build/${presetName}",
+			"cacheVariables": {
+				"CMAKE_CONFIGURATION_TYPES": "Debug;Release"
+			}
+		},
+		{
+			"name": "ninja",
+			"displayName": "Ninja Multi-Config, clang-cl, with an Asan configuration",
+			"inherits": "base",
+			"generator": "Ninja Multi-Config",
+			"architecture": {
+				"value": "x64",
+				"strategy": "external"
+			},
+			"cacheVariables": {
+				"CMAKE_C_COMPILER": "$env{VCINSTALLDIR}Tools/Llvm/x64/bin/clang-cl.exe",
+				"CMAKE_CXX_COMPILER": "$env{VCINSTALLDIR}Tools/Llvm/x64/bin/clang-cl.exe",
+				"CMAKE_CONFIGURATION_TYPES": "Debug;Release;Asan",
+				"CMAKE_EXPORT_COMPILE_COMMANDS": "ON",
+				"CMAKE_MSVC_DEBUG_INFORMATION_FORMAT": "Embedded"
+			}
+		},
+		{
+			"name": "vs2026",
+			"displayName": "Visual Studio 2026, ClangCL",
+			"inherits": "base",
+			"generator": "Visual Studio 18 2026",
+			"architecture": "x64",
+			"toolset": "ClangCL",
+			"cacheVariables": {
+				"CMAKE_MSVC_DEBUG_INFORMATION_FORMAT": "ProgramDatabase"
+			}
+		}
+	],
+	"buildPresets": [
+		{
+			"name": "ninja",
+			"configurePreset": "ninja",
+			"configuration": "Debug"
+		},
+		{
+			"name": "vs2026",
+			"configurePreset": "vs2026",
+			"configuration": "Debug"
+		},
+		{
+			"name": "asan",
+			"displayName": "The Asan configuration of the ninja tree",
+			"configurePreset": "ninja",
+			"configuration": "Asan"
+		}
+	],
+	"testPresets": [
+		{
+			"name": "ninja",
+			"configurePreset": "ninja",
+			"configuration": "Debug",
+			"output": {
+				"outputOnFailure": true
+			}
+		},
+		{
+			"name": "asan",
+			"displayName": "The unit tests under AddressSanitizer",
+			"configurePreset": "ninja",
+			"configuration": "Asan",
+			"filter": {
+				"include": {
+					"label": "^unit$"
+				}
+			},
+			"output": {
+				"outputOnFailure": true
+			}
+		}
+	],
+	"workflowPresets": [
+		{
+			"name": "check",
+			"displayName": "Configure, build and test, then build and test under AddressSanitizer",
+			"steps": [
+				{ "type": "configure", "name": "ninja" },
+				{ "type": "build", "name": "ninja" },
+				{ "type": "test", "name": "ninja" },
+				{ "type": "build", "name": "asan" },
+				{ "type": "test", "name": "asan" }
+			]
+		}
+	]
+}

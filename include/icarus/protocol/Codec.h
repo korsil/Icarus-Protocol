@@ -1,0 +1,68 @@
+#pragma once
+
+#include <icarus/protocol/client.pb.h>
+#include <icarus/protocol/server.pb.h>
+
+#include <cstddef>
+#include <cstdint>
+#include <string>
+
+// Turns packets into bytes and back. On the wire each packet is a varint
+// length, then one envelope (ClientPacket or ServerPacket) of that many
+// bytes. The codec keeps no state and does no socket I/O: callers read and
+// write the bytes.
+namespace icarus::protocol
+{
+
+	// The most bytes an envelope may have, length prefix not counted.
+	inline constexpr std::size_t kClientPacketCap = 4 * 1024;
+	inline constexpr std::size_t kServerPacketCap = 64 * 1024;
+
+	enum class DecodeStatus
+	{
+		Complete,
+		NeedMore,
+		Malformed
+	};
+
+	enum class MalformedReason
+	{
+		None,
+		// The length is over the direction's cap.
+		OverCap,
+		// The length's varint is longer than it needs to be.
+		BadLength,
+		// The envelope doesn't parse.
+		ParseFailure,
+		// The envelope holds no packet.
+		NoPacket,
+		// The envelope holds a packet id this schema doesn't know.
+		UnknownId
+	};
+
+	struct DecodeResult
+	{
+		DecodeStatus status;
+		// Complete: the bytes the packet took, length prefix included.
+		// NeedMore: the whole packet's size once the length is read, else 0.
+		std::size_t size;
+		MalformedReason reason;
+	};
+
+	// Decodes the packet at the start of `data` into `out`, which may live on
+	// an Arena. Over-cap lengths are refused as soon as the length is read:
+	// after at most 2 bytes for a client packet and 3 for a server packet.
+	DecodeResult Decode(const std::uint8_t *data, std::size_t size,
+	                    client::ClientPacket &out);
+	DecodeResult Decode(const std::uint8_t *data, std::size_t size,
+	                    server::ServerPacket &out);
+
+	// Appends the packet's length and envelope to `out`. An over-cap packet
+	// appends nothing, is logged, and returns false.
+	bool Encode(const client::ClientPacket &packet, std::string &out);
+	bool Encode(const server::ServerPacket &packet, std::string &out);
+
+	// Appends `length` as a varint, with no check against the caps.
+	void AppendLengthPrefix(std::string &out, std::uint64_t length);
+
+} // namespace icarus::protocol

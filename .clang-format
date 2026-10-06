@@ -1,0 +1,8 @@
+BasedOnStyle: LLVM
+BreakBeforeBraces: Allman
+UseTab: ForIndentation
+TabWidth: 4
+IndentWidth: 4
+NamespaceIndentation: All
+AllowShortIfStatementsOnASingleLine: Never
+Cpp11BracedListStyle: false
