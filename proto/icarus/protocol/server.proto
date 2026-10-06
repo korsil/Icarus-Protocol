@@ -1,7 +1,11 @@
-// Server packets: what a core sends to a client.
+// Server packets: what a core sends to a client. A time named *_ms with no
+// other clock in its name is core time: milliseconds since the core started.
+// Yaw is a float in degrees, [0, 360): 0 faces south (+y), 90 east (+x).
 edition = "2024";
 
 package icarus.protocol.server;
+
+import "icarus/protocol/common.proto";
 
 // A zero costs no bytes on the wire. A field that must tell "absent" from 0
 // sets EXPLICIT.
@@ -9,11 +13,28 @@ option features.field_presence = IMPLICIT;
 
 // One server packet. The field number of each packet is its packet id:
 // 1-15 (one-byte tags) for the most frequent packets, then blocks of 100 from
-// 100 upward (100-199 session, 200-299 characters, ...), all within 2047.
-// Ids are never reused.
+// 100 upward, all within 2047: 100-199 session, 200-299 characters, 300-399
+// world. Ids are never reused.
 message ServerPacket {
   oneof packet {
+    Move move = 1;
+    Stop stop = 2;
+    Attack attack = 3;
+    Spawn spawn = 4;
+    Remove remove = 5;
+    Damage damage = 6;
+    Health health = 7;
+    Die die = 8;
+    Update update = 9;
+    Pong pong = 10;
+
     Disconnect disconnect = 100;
+    Welcome welcome = 101;
+    AuthOk auth_ok = 102;
+
+    CharacterList character_list = 200;
+
+    EnterWorld enter_world = 300;
   }
 }
 
@@ -44,4 +65,160 @@ message Disconnect {
   Reason reason = 1;
   // For logs only; never shown to the player.
   string detail = 2;
+}
+
+// The answer to a Hello whose protocol version matches the core's.
+message Welcome {}
+
+// The auth core's answer to good credentials. It closes the connection after
+// sending it.
+message AuthOk {
+  message Channel {
+    // The channel states the server keeps today.
+    enum Status {
+      STATUS_UNSPECIFIED = 0;
+      STATUS_NORMAL = 1;
+      STATUS_BUSY = 2;
+      STATUS_FULL = 3;
+      // Takes no new players, as while the core shuts down.
+      STATUS_CLOSED = 4;
+    }
+
+    uint32 number = 1;
+    // A host name or an IP address.
+    string host = 2;
+    uint32 port = 3;
+    Status status = 4;
+  }
+
+  // Single use: a channel core accepts it in Login within 60 s.
+  fixed64 login_key = 1;
+  repeated Channel channels = 2;
+}
+
+// The channel core's answer to Login: the account's characters.
+message CharacterList {
+  message Character {
+    // What CharacterSelect sends back.
+    uint32 id = 1;
+    string name = 2;
+    uint32 race = 3;
+    uint32 level = 4;
+    uint32 play_time_min = 5;
+    icarus.protocol.Parts parts = 6;
+  }
+
+  repeated Character characters = 1;
+}
+
+// The answer to CharacterSelect: the client loads the game map, then sends
+// WorldReady.
+message EnterWorld {
+  // The game map's name, such as metin2_map_a1.
+  string game_map = 1;
+  icarus.protocol.Position position = 2;
+  float yaw = 3;
+  // The player character's VID.
+  uint32 main_vid = 4;
+}
+
+// The answer to Ping.
+message Pong {
+  // The Ping's client_ms.
+  uint64 client_ms = 1;
+  // When the core answered.
+  uint64 core_ms = 2;
+}
+
+// A character comes into view: after WorldReady the player character itself,
+// then each character near it.
+message Spawn {
+  enum Kind {
+    KIND_UNSPECIFIED = 0;
+    KIND_PLAYER_CHARACTER = 1;
+    KIND_MOB = 2;
+    KIND_NPC = 3;
+  }
+
+  uint32 vid = 1;
+  Kind kind = 2;
+  uint32 race = 3;
+  icarus.protocol.Parts parts = 4;
+  icarus.protocol.Position position = 5;
+  float yaw = 6;
+  // The effective movement speed, in cm/s.
+  uint32 speed = 7;
+  // Walks rather than runs.
+  bool walking = 8;
+  bool dead = 9;
+  // Player characters only. A client finds a mob's or an NPC's name and
+  // level from its race (ReIcarus ADR 0010).
+  string name = 10;
+  uint32 level = 11;
+}
+
+// A character's speed, gait or parts change.
+message Update {
+  uint32 vid = 1;
+  // In cm/s.
+  uint32 speed = 2;
+  bool walking = 3;
+  icarus.protocol.Parts parts = 4;
+}
+
+// A character leaves view, or the world.
+message Remove {
+  uint32 vid = 1;
+}
+
+// A character heads for `destination` in a straight line.
+message Move {
+  uint32 vid = 1;
+  icarus.protocol.Position destination = 2;
+  float yaw = 3;
+  // How long it takes to arrive, from at_ms.
+  uint32 duration_ms = 4;
+  uint64 at_ms = 5;
+}
+
+message Stop {
+  uint32 vid = 1;
+  icarus.protocol.Position position = 2;
+  float yaw = 3;
+  uint64 at_ms = 4;
+}
+
+// A character starts one attack at `position`.
+message Attack {
+  uint32 vid = 1;
+  icarus.protocol.Position position = 2;
+  float yaw = 3;
+  // The attack's step in its combo.
+  uint32 step = 4;
+  uint64 at_ms = 5;
+}
+
+// The damage one hit did. The attacker always gets it, and so does a victim
+// that is a player character.
+message Damage {
+  // VIDs.
+  uint32 victim = 1;
+  uint32 attacker = 2;
+  uint32 amount = 3;
+  bool critical = 4;
+  bool penetrate = 5;
+  bool block = 6;
+}
+
+// A character's HP, for the character itself and everyone targeting it. The
+// server never lets HP drop below 0.
+message Health {
+  uint32 vid = 1;
+  uint32 hp = 2;
+  uint32 max_hp = 3;
+}
+
+// A character dies. It stays in view, dead, until Remove.
+message Die {
+  uint32 vid = 1;
 }

@@ -4,6 +4,7 @@
 
 #include <doctest/doctest.h>
 
+#include <google/protobuf/descriptor.h>
 #include <google/protobuf/message.h>
 #include <google/protobuf/unknown_field_set.h>
 
@@ -14,6 +15,22 @@
 
 namespace Packets
 {
+
+	// The packets an envelope can hold: the fields of its oneof, whose numbers
+	// are the packet ids.
+	template <typename Envelope>
+	std::vector<const google::protobuf::FieldDescriptor *> PacketsOf()
+	{
+		const google::protobuf::OneofDescriptor *oneof =
+		    Envelope::descriptor()->FindOneofByName("packet");
+		REQUIRE(oneof != nullptr);
+		std::vector<const google::protobuf::FieldDescriptor *> packets;
+		for (int i = 0; i < oneof->field_count(); ++i)
+		{
+			packets.push_back(oneof->field(i));
+		}
+		return packets;
+	}
 
 	// Grows `envelope` to exactly `size` bytes with an unknown field inside
 	// `packet`, the packet it holds. Decoders skip unknown fields inside a

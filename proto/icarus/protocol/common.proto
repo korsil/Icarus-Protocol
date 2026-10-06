@@ -1,0 +1,24 @@
+// Value types that client and server packets share.
+edition = "2024";
+
+package icarus.protocol;
+
+// A zero costs no bytes on the wire. A field that must tell "absent" from 0
+// sets EXPLICIT.
+option features.field_presence = IMPLICIT;
+
+// A point on the game map the connection is on, in integer centimetres from
+// the game map's base (ReIcarus ADR 0009). Never negative on a valid game map.
+message Position {
+  // East.
+  uint32 x = 1;
+  // South: the server's +y points down the minimap.
+  uint32 y = 2;
+}
+
+// The part values a character wears, which pick its models.
+message Parts {
+  uint32 armour = 1;
+  uint32 hair = 2;
+  uint32 weapon = 3;
+}

@@ -64,7 +64,10 @@ endfunction()
 # every machine.
 set(_schema_dir "${CMAKE_CURRENT_SOURCE_DIR}/proto")
 set(_generated_dir "${CMAKE_CURRENT_BINARY_DIR}/generated")
-set(_schema icarus/protocol/client.proto icarus/protocol/server.proto)
+set(_schema
+	icarus/protocol/common.proto
+	icarus/protocol/client.proto
+	icarus/protocol/server.proto)
 set(_schema_files "")
 set(_generated "")
 foreach(_file IN LISTS _schema)
