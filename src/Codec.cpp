@@ -19,18 +19,38 @@ namespace icarus::protocol
 			return true;
 		}
 
+		template <typename Packet>
+		DecodeResult DecodeEnvelope(const std::uint8_t *data, std::size_t size,
+		                            Packet &out)
+		{
+			std::uint64_t length = 0;
+			std::size_t prefix = 0;
+			for (bool more = true; more && prefix < size; ++prefix)
+			{
+				length |= std::uint64_t{ data[prefix] & 0x7fu } << (7 * prefix);
+				more = (data[prefix] & 0x80) != 0;
+			}
+			if (!out.ParseFromArray(data + prefix, static_cast<int>(length)))
+			{
+				return { DecodeStatus::Malformed, 0,
+					     MalformedReason::ParseFailure };
+			}
+			return { DecodeStatus::Complete, prefix + length,
+				     MalformedReason::None };
+		}
+
 	} // namespace
 
-	DecodeResult Decode(const std::uint8_t *, std::size_t,
-	                    client::ClientPacket &)
+	DecodeResult Decode(const std::uint8_t *data, std::size_t size,
+	                    client::ClientPacket &out)
 	{
-		return { DecodeStatus::Malformed, 0, MalformedReason::None };
+		return DecodeEnvelope(data, size, out);
 	}
 
-	DecodeResult Decode(const std::uint8_t *, std::size_t,
-	                    server::ServerPacket &)
+	DecodeResult Decode(const std::uint8_t *data, std::size_t size,
+	                    server::ServerPacket &out)
 	{
-		return { DecodeStatus::Malformed, 0, MalformedReason::None };
+		return DecodeEnvelope(data, size, out);
 	}
 
 	bool Encode(const client::ClientPacket &packet, std::string &out)
