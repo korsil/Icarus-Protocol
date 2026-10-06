@@ -9,16 +9,16 @@ namespace icarus::protocol
 	{
 
 		template <typename Packet>
-		bool EncodeEnvelope(const Packet &packet, std::size_t cap,
-		                    std::string &out)
+		bool EncodeEnvelope(const Packet &packet, std::string_view direction,
+		                    std::size_t cap, std::string &out)
 		{
 			const std::size_t length = packet.ByteSizeLong();
 			if (length > cap)
 			{
-				ABSL_LOG(ERROR)
-				    << "Not encoding " << packet.GetTypeName()
-				    << " with packet id " << packet.packet_case() << ": "
-				    << length << " bytes, over the cap of " << cap;
+				ABSL_LOG(ERROR) << "Not encoding " << direction << " packet "
+				                << PacketName(packet.packet_case()) << " (id "
+				                << packet.packet_case() << "): " << length
+				                << " bytes, over the cap of " << cap;
 				return false;
 			}
 			AppendLengthPrefix(out, length);
@@ -114,12 +114,12 @@ namespace icarus::protocol
 
 	bool Encode(const client::ClientPacket &packet, std::string &out)
 	{
-		return EncodeEnvelope(packet, kClientPacketCap, out);
+		return EncodeEnvelope(packet, "client", kClientPacketCap, out);
 	}
 
 	bool Encode(const server::ServerPacket &packet, std::string &out)
 	{
-		return EncodeEnvelope(packet, kServerPacketCap, out);
+		return EncodeEnvelope(packet, "server", kServerPacketCap, out);
 	}
 
 	void AppendLengthPrefix(std::string &out, std::uint64_t length)

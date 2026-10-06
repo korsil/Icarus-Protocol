@@ -43,25 +43,30 @@ namespace
 
 TEST_SUITE("unit")
 {
-	TEST_CASE("An over-cap packet encodes to nothing, and is logged")
+	TEST_CASE("An over-cap packet encodes to nothing, and is logged by name")
 	{
 		std::string out = "bytes already there";
 		LoggedErrors errors;
+		std::string packetName;
 
 		SUBCASE("A client packet of 4097 bytes")
 		{
 			ClientPacket packet;
 			Packets::PadTo(packet, *packet.mutable_hello(), 4097);
 			CHECK_FALSE(Encode(packet, out));
+			packetName = "client packet Hello";
 		}
 		SUBCASE("A server packet of 65537 bytes")
 		{
 			ServerPacket packet;
 			Packets::PadTo(packet, *packet.mutable_disconnect(), 65537);
 			CHECK_FALSE(Encode(packet, out));
+			packetName = "server packet Disconnect";
 		}
 
 		CHECK(out == "bytes already there");
-		CHECK(errors.lines.size() == 1);
+		REQUIRE(errors.lines.size() == 1);
+		CAPTURE(errors.lines[0]);
+		CHECK(errors.lines[0].find(packetName) != std::string::npos);
 	}
 }
