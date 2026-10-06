@@ -10,6 +10,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -30,6 +31,33 @@ namespace Packets
 			packets.push_back(oneof->field(i));
 		}
 		return packets;
+	}
+
+	// Every field of `type` and of the messages inside it, at any depth.
+	inline std::vector<const google::protobuf::FieldDescriptor *>
+	FieldsUnder(const google::protobuf::Descriptor *type)
+	{
+		std::vector<const google::protobuf::FieldDescriptor *> fields;
+		std::vector<const google::protobuf::Descriptor *> pending{ type };
+		std::set<const google::protobuf::Descriptor *> seen{ type };
+		while (!pending.empty())
+		{
+			const google::protobuf::Descriptor *message = pending.back();
+			pending.pop_back();
+			for (int i = 0; i < message->field_count(); ++i)
+			{
+				const google::protobuf::FieldDescriptor *field =
+				    message->field(i);
+				fields.push_back(field);
+				const google::protobuf::Descriptor *inner =
+				    field->message_type();
+				if (inner != nullptr && seen.insert(inner).second)
+				{
+					pending.push_back(inner);
+				}
+			}
+		}
+		return fields;
 	}
 
 	// Grows `envelope` to exactly `size` bytes with an unknown field inside

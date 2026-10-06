@@ -8,6 +8,8 @@
 
 #include <set>
 #include <string>
+#include <string_view>
+#include <vector>
 
 namespace
 {
@@ -47,6 +49,20 @@ namespace
 		}
 	}
 
+	std::vector<const google::protobuf::FieldDescriptor *> PacketFields()
+	{
+		auto fields = Packets::FieldsUnder(ClientPacket::descriptor());
+		const auto server = Packets::FieldsUnder(ServerPacket::descriptor());
+		fields.insert(fields.end(), server.begin(), server.end());
+		return fields;
+	}
+
+	bool EndsWith(std::string_view text, std::string_view end)
+	{
+		return text.size() >= end.size() &&
+		       text.substr(text.size() - end.size()) == end;
+	}
+
 } // namespace
 
 TEST_SUITE("unit")
@@ -72,5 +88,39 @@ TEST_SUITE("unit")
 		CheckOneByteIds<ServerPacket>({ "Move", "Stop", "Attack", "Spawn",
 		                                "Remove", "Damage", "Health", "Die",
 		                                "Update", "Pong" });
+	}
+
+	TEST_CASE("No packet field is a plain int32, int64 or double")
+	{
+		// A negative int32 or int64 takes 10 bytes on the wire, where sint32
+		// and sint64 take as few as the value needs. Floats are for what the
+		// game model keeps as floats, and it keeps no doubles.
+		for (const auto *field : PacketFields())
+		{
+			CAPTURE(field->full_name());
+			CHECK(field->type() !=
+			      google::protobuf::FieldDescriptor::TYPE_INT32);
+			CHECK(field->type() !=
+			      google::protobuf::FieldDescriptor::TYPE_INT64);
+			CHECK(field->type() !=
+			      google::protobuf::FieldDescriptor::TYPE_DOUBLE);
+		}
+	}
+
+	TEST_CASE("Every enum in a packet has 0 as its unspecified value")
+	{
+		for (const auto *field : PacketFields())
+		{
+			const google::protobuf::EnumDescriptor *type = field->enum_type();
+			if (type == nullptr)
+			{
+				continue;
+			}
+			CAPTURE(type->full_name());
+			const google::protobuf::EnumValueDescriptor *zero =
+			    type->FindValueByNumber(0);
+			REQUIRE(zero != nullptr);
+			CHECK(EndsWith(zero->name(), "_UNSPECIFIED"));
+		}
 	}
 }
