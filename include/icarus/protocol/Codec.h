@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <string>
+#include <string_view>
 
 // Turns packets into bytes and back. On the wire each packet is a varint
 // length, then one envelope (ClientPacket or ServerPacket) of that many
@@ -64,5 +65,11 @@ namespace icarus::protocol
 
 	// Appends `length` as a varint, with no check against the caps.
 	void AppendLengthPrefix(std::string &out, std::uint64_t length);
+
+	// The name of the packet with packet id `id`, such as "Move", for logs and
+	// packet traces. Empty for no packet and for an id the schema doesn't
+	// know.
+	std::string_view PacketName(client::ClientPacket::PacketCase id);
+	std::string_view PacketName(server::ServerPacket::PacketCase id);
 
 } // namespace icarus::protocol

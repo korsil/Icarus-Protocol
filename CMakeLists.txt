@@ -86,6 +86,7 @@ add_custom_command(
 add_library(IcarusProtocol STATIC
 	include/icarus/protocol/Codec.h
 	src/Codec.cpp
+	src/Trace.cpp
 	${_generated})
 add_library(Icarus::Protocol ALIAS IcarusProtocol)
 target_include_directories(IcarusProtocol PUBLIC
