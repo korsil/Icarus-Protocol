@@ -81,6 +81,18 @@ TEST_SUITE("unit")
 		CHECK(ToText(disconnect) == R"(disconnect { detail: "two\nlines" })");
 	}
 
+	TEST_CASE("The ToText of Credentials never holds the password")
+	{
+		ClientPacket packet;
+		packet.mutable_credentials()->set_login("tester");
+		packet.mutable_credentials()->set_password("hunter2");
+
+		CHECK(ToText(packet) ==
+		      R"(credentials { login: "tester" password: [REDACTED] })");
+		CHECK(ToText(packet.credentials()) ==
+		      R"(login: "tester" password: [REDACTED])");
+	}
+
 	TEST_CASE("Every packet prints on one line")
 	{
 		// Every string in the filled packets holds a line break.

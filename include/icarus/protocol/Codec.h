@@ -74,7 +74,9 @@ namespace icarus::protocol
 
 	// The fields of `message`, an envelope or a packet, as one line of protobuf
 	// text format for packet traces: `move { destination { x: 1 y: 2 } }`.
-	// Strings print quoted, with line breaks and non-ASCII bytes escaped.
+	// Strings print quoted, with line breaks and non-ASCII bytes escaped. A
+	// packet field marked debug_redact, such as the password, prints as
+	// [REDACTED].
 	std::string ToText(const google::protobuf::Message &message);
 
 } // namespace icarus::protocol
