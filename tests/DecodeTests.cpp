@@ -4,6 +4,9 @@
 
 #include <doctest/doctest.h>
 
+#include <google/protobuf/arena.h>
+
+#include <array>
 #include <cstdint>
 #include <vector>
 
@@ -14,6 +17,7 @@ namespace
 	using icarus::protocol::DecodeStatus;
 	using icarus::protocol::MalformedReason;
 	using icarus::protocol::client::ClientPacket;
+	using icarus::protocol::server::Disconnect;
 	using icarus::protocol::server::ServerPacket;
 
 } // namespace
@@ -67,6 +71,25 @@ TEST_SUITE("unit")
 		CHECK(decoded.disconnect().detail() == "d");
 	}
 
+	TEST_CASE("A server length over the cap is malformed from the length alone")
+	{
+		ServerPacket decoded;
+		SUBCASE("65537")
+		{
+			const std::vector<std::uint8_t> length{ 0x81, 0x80, 0x04 };
+			const auto result = Decode(length.data(), length.size(), decoded);
+			CHECK(result.status == DecodeStatus::Malformed);
+			CHECK(result.reason == MalformedReason::OverCap);
+		}
+		SUBCASE("A varint that goes on past 3 bytes")
+		{
+			const std::vector<std::uint8_t> length{ 0x80, 0x80, 0x80 };
+			const auto result = Decode(length.data(), length.size(), decoded);
+			CHECK(result.status == DecodeStatus::Malformed);
+			CHECK(result.reason == MalformedReason::OverCap);
+		}
+	}
+
 	TEST_CASE("A truncated length needs more bytes, with no size yet")
 	{
 		ClientPacket client;
@@ -104,22 +127,24 @@ TEST_SUITE("unit")
 		}
 	}
 
-	TEST_CASE("A server length over the cap is malformed from the length alone")
+	TEST_CASE("A packet decodes onto an arena")
 	{
-		ServerPacket decoded;
-		SUBCASE("65537")
-		{
-			const std::vector<std::uint8_t> length{ 0x81, 0x80, 0x04 };
-			const auto result = Decode(length.data(), length.size(), decoded);
-			CHECK(result.status == DecodeStatus::Malformed);
-			CHECK(result.reason == MalformedReason::OverCap);
-		}
-		SUBCASE("A varint that goes on past 3 bytes")
-		{
-			const std::vector<std::uint8_t> length{ 0x80, 0x80, 0x80 };
-			const auto result = Decode(length.data(), length.size(), decoded);
-			CHECK(result.status == DecodeStatus::Malformed);
-			CHECK(result.reason == MalformedReason::OverCap);
-		}
+		ServerPacket packet;
+		packet.mutable_disconnect()->set_reason(Disconnect::REASON_KICKED);
+		packet.mutable_disconnect()->set_detail("by a GM");
+		const std::vector<std::uint8_t> bytes = Packets::Encoded(packet);
+
+		// How the cores decode: an arena on a reused block, dropped once the
+		// packet is handled.
+		alignas(8) std::array<char, 8192> block;
+		google::protobuf::Arena arena(block.data(), block.size());
+		auto *decoded = google::protobuf::Arena::Create<ServerPacket>(&arena);
+		const auto result = Decode(bytes.data(), bytes.size(), *decoded);
+
+		REQUIRE(result.status == DecodeStatus::Complete);
+		CHECK(decoded->GetArena() == &arena);
+		CHECK(decoded->disconnect().GetArena() == &arena);
+		CHECK(decoded->disconnect().reason() == Disconnect::REASON_KICKED);
+		CHECK(decoded->disconnect().detail() == "by a GM");
 	}
 }

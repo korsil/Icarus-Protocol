@@ -4,6 +4,8 @@
 
 #include <cstdint>
 #include <string>
+#include <string_view>
+#include <utility>
 #include <vector>
 
 namespace
@@ -79,5 +81,39 @@ TEST_SUITE("unit")
 		CHECK(decoded.disconnect().reason() ==
 		      Disconnect::REASON_VERSION_MISMATCH);
 		CHECK(decoded.disconnect().detail() == "v");
+	}
+
+	TEST_CASE("Disconnect's reasons keep their numbers")
+	{
+		// A client shows its own text for each reason by number, and a client
+		// of another protocol version gets some of them too: a deadline before
+		// its Hello arrives, malformed input in place of it. New reasons may
+		// be added after these.
+		const std::vector<std::pair<std::string_view, int>> frozen{
+			{ "REASON_UNSPECIFIED", 0 },
+			{ "REASON_VERSION_MISMATCH", 1 },
+			{ "REASON_BAD_CREDENTIALS", 2 },
+			{ "REASON_ACCOUNT_BLOCKED", 3 },
+			{ "REASON_SERVER_FULL", 4 },
+			{ "REASON_SHUTDOWN", 5 },
+			{ "REASON_ALREADY_ONLINE", 6 },
+			{ "REASON_BAD_LOGIN_KEY", 7 },
+			{ "REASON_LOAD_FAILED", 8 },
+			{ "REASON_MALFORMED_INPUT", 9 },
+			{ "REASON_PHASE_VIOLATION", 10 },
+			{ "REASON_DEADLINE", 11 },
+			{ "REASON_KEEPALIVE_TIMEOUT", 12 },
+			{ "REASON_KICKED", 13 },
+			{ "REASON_DEAD_TOO_LONG", 14 }
+		};
+
+		for (const auto &reason : frozen)
+		{
+			CAPTURE(reason.first);
+			const auto *value =
+			    Disconnect::Reason_descriptor()->FindValueByName(reason.first);
+			REQUIRE(value != nullptr);
+			CHECK(value->number() == reason.second);
+		}
 	}
 }
