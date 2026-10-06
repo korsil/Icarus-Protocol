@@ -5,12 +5,14 @@
 #include <doctest/doctest.h>
 
 #include <set>
+#include <string>
 #include <string_view>
 
 namespace
 {
 
 	using icarus::protocol::PacketName;
+	using icarus::protocol::ToText;
 	using icarus::protocol::client::ClientPacket;
 	using icarus::protocol::server::ServerPacket;
 
@@ -24,6 +26,18 @@ namespace
 			    static_cast<typename Envelope::PacketCase>(packet->number()));
 			CHECK_FALSE(name.empty());
 			CHECK(names.insert(name).second);
+		}
+	}
+
+	template <typename Envelope> void CheckEveryPacketPrintsOnOneLine()
+	{
+		for (const auto *packet : Packets::PacketsOf<Envelope>())
+		{
+			CAPTURE(packet->name());
+			const std::string text = ToText(Packets::Filled<Envelope>(packet));
+			CAPTURE(text);
+			CHECK_FALSE(text.empty());
+			CHECK(text.find_first_of("\r\n") == std::string::npos);
 		}
 	}
 
@@ -49,5 +63,28 @@ TEST_SUITE("unit")
 		// Packet id 99 is in neither direction's schema.
 		CHECK(PacketName(static_cast<ClientPacket::PacketCase>(99)).empty());
 		CHECK(PacketName(static_cast<ServerPacket::PacketCase>(99)).empty());
+	}
+
+	TEST_CASE("ToText prints a packet's fields on one line")
+	{
+		ClientPacket move;
+		move.mutable_move()->mutable_destination()->set_x(1250);
+		move.mutable_move()->mutable_destination()->set_y(800);
+		move.mutable_move()->set_yaw(90.5f);
+		CHECK(ToText(move) ==
+		      "move { destination { x: 1250 y: 800 } yaw: 90.5 }");
+		CHECK(ToText(move.move()) ==
+		      "destination { x: 1250 y: 800 } yaw: 90.5");
+
+		ServerPacket disconnect;
+		disconnect.mutable_disconnect()->set_detail("two\nlines");
+		CHECK(ToText(disconnect) == R"(disconnect { detail: "two\nlines" })");
+	}
+
+	TEST_CASE("Every packet prints on one line")
+	{
+		// Every string in the filled packets holds a line break.
+		CheckEveryPacketPrintsOnOneLine<ClientPacket>();
+		CheckEveryPacketPrintsOnOneLine<ServerPacket>();
 	}
 }

@@ -72,4 +72,9 @@ namespace icarus::protocol
 	std::string_view PacketName(client::ClientPacket::PacketCase id);
 	std::string_view PacketName(server::ServerPacket::PacketCase id);
 
+	// The fields of `message`, an envelope or a packet, as one line of protobuf
+	// text format for packet traces: `move { destination { x: 1 y: 2 } }`.
+	// Strings print quoted, with line breaks and non-ASCII bytes escaped.
+	std::string ToText(const google::protobuf::Message &message);
+
 } // namespace icarus::protocol
