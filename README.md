@@ -13,10 +13,10 @@ protobuf runtime (v36.2) on abseil 20250512.1.
 
 | Path | What |
 |---|---|
-| `proto/icarus/protocol/` | The schema: `common.proto` (value types both directions share), `client.proto` (client packets), `server.proto` (server packets) |
+| `proto/icarus/protocol/` | The schema: `common.proto` (value types both directions share), `options.proto` (the custom options the packet files use), `client.proto` (client packets), `server.proto` (server packets) |
 | `include/icarus/protocol/Codec.h` | The codec |
 | `src/` | The codec's code |
-| `tests/` | doctest tests, built only when this repo is the top-level project |
+| `tests/` | doctest tests, built only when this repo is the top-level project. `tests/proto/` holds a schema of the tests' own, for kinds of field no slice client packet has |
 | `cmake/deps/` | One file per dependency, each pinned to a commit |
 | `CMakePresets.json` | The presets and the `check` workflow |
 
@@ -185,6 +185,55 @@ Run this repo's `check` workflow before pinning a protocol change.
 - `Credentials.password` is marked `debug_redact`, so `ToText` never prints
   it.
 
+## Bounds
+
+`Decode` makes every decision about malformed input, so no handler runs on a
+client packet that breaks a rule of the schema. `options.proto` declares
+`Bounds`, an option for the fields of client packets and of the messages
+inside them:
+
+- `max_bytes` for `string` and `bytes`. A string's limit counts UTF-8 bytes,
+  not letters.
+- `max_count` for `repeated`.
+- `min`, `max` and `below` for numbers, where `below` leaves its value out.
+  They are only for ranges that never change, such as an angle's. A limit that
+  game rules or game data set, such as the highest level, stays with the
+  handlers.
+
+```proto
+string login = 1 [(icarus.protocol.bounds).max_bytes = 30];
+float yaw = 2 [(icarus.protocol.bounds) = { min: 0 below: 360 }];
+```
+
+| Field | Bound | From |
+|---|---|---|
+| `Credentials.login` | 30 bytes | the server's `LOGIN_MAX_LEN` |
+| `Credentials.password` | 16 bytes | the server's `PASSWD_MAX_LEN` |
+| `GmCommand.text` | 128 bytes | the buffer the server's `interpret_command` copies it into |
+| `yaw` in `Move`, `Stop` and `Attack` | [0, 360) | degrees |
+| `Attack.step` | at most 7 | the server's eight combo attack motions, counted from 0 |
+
+`Decode` also refuses two things in every client packet with no option: a
+float that isn't finite, and an enum value that is 0 or that the schema
+doesn't know. Enums are open in edition 2024, so a parsed packet keeps a value
+it doesn't know.
+
+The first time it runs, `Decode` reads the options into one rule table per
+message type under `ClientPacket`, then walks the table for each client packet
+it parses. A type with nothing to check has an empty table. A broken rule gives
+`Malformed`, with reason `OutOfBounds` and the field's full name in
+`DecodeResult::field`, such as `icarus.protocol.client.Credentials.login`.
+
+Rules that depend on game state, such as a position inside the current game map
+or a VID that exists, stay with the handlers. They answer as the game does
+(snap back, ignore) and never close the connection. Server packets have no
+bounds but the cap.
+
+The tests fail when a client `string`, `bytes` or `repeated` field declares no
+maximum, and when a bound sits on a field it can't limit, such as `max_bytes`
+on a number. Bounds are part of the descriptor set, so adding or changing one
+changes the protocol version.
+
 ## Packet ids
 
 A packet's id is its field number in `ClientPacket` or `ServerPacket`. On the
@@ -278,9 +327,16 @@ for a server packet.
   read (0 before), or `Malformed` with a reason: an over-cap length (refused
   after at most 2 bytes for a client packet and 3 for a server packet, before
   the body is buffered), a length with a redundant byte, an envelope that
-  doesn't parse, holds no packet, or holds an unknown packet id.
+  doesn't parse, holds no packet or holds an unknown packet id, or a client
+  packet field out of its bounds (see Bounds). A string that isn't valid UTF-8
+  doesn't parse: both schema files keep edition 2024's `utf8_validation`
+  default, `VERIFY`, and protobuf logs one error line naming the field.
 - `Encode(packet, out)` appends the length and the envelope. An over-cap
-  packet appends nothing, is logged through abseil, and returns false.
+  packet appends nothing, is logged through abseil, and returns false. So does
+  a packet with a string that isn't valid UTF-8, in either direction:
+  serializing would only log it and send it, so `Encode` checks each string
+  first with protobuf's own check, the one its parser runs. It skips packet
+  types that have no string.
 - `AppendLengthPrefix(out, length)` appends a length with no check, for tests
   and the Bot that need lengths which disagree with the body.
 - `PacketName(id)` returns a packet's name, such as `Move`, for either

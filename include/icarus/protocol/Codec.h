@@ -34,7 +34,7 @@ namespace icarus::protocol
 		OverCap,
 		// The length's varint is longer than it needs to be.
 		BadLength,
-		// The envelope doesn't parse.
+		// The envelope doesn't parse, or a string in it isn't valid UTF-8.
 		ParseFailure,
 		// The envelope holds no packet.
 		NoPacket,
@@ -67,8 +67,9 @@ namespace icarus::protocol
 	DecodeResult Decode(const std::uint8_t *data, std::size_t size,
 	                    server::ServerPacket &out);
 
-	// Appends the packet's length and envelope to `out`. An over-cap packet
-	// appends nothing, is logged, and returns false.
+	// Appends the packet's length and envelope to `out`. An over-cap packet,
+	// or one with a string that isn't valid UTF-8, appends nothing, is logged,
+	// and returns false.
 	bool Encode(const client::ClientPacket &packet, std::string &out);
 	bool Encode(const server::ServerPacket &packet, std::string &out);
 
