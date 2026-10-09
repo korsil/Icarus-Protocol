@@ -74,4 +74,46 @@ TEST_SUITE("unit")
 		}
 		CHECK(BrokenIn(values) == "icarus.protocol.test.Values.colour");
 	}
+
+	TEST_CASE("A repeated field holds at most its maximum count")
+	{
+		Values values = Kept();
+		values.add_colours(icarus::protocol::test::COLOUR_RED);
+		values.add_colours(icarus::protocol::test::COLOUR_GREEN);
+		*values.add_children() = Kept();
+		*values.add_children() = Kept();
+		CHECK(BrokenIn(values) == "");
+
+		SUBCASE("A number")
+		{
+			values.add_colours(icarus::protocol::test::COLOUR_RED);
+			CHECK(BrokenIn(values) == "icarus.protocol.test.Values.colours");
+		}
+		SUBCASE("A message")
+		{
+			*values.add_children() = Kept();
+			CHECK(BrokenIn(values) == "icarus.protocol.test.Values.children");
+		}
+	}
+
+	TEST_CASE("Each element of a repeated field keeps the rules, and so does "
+	          "each message inside")
+	{
+		Values values = Kept();
+		*values.add_children() = Kept();
+		*values.add_children() = Kept();
+
+		SUBCASE("An enum element")
+		{
+			values.add_colours(icarus::protocol::test::COLOUR_RED);
+			values.add_colours(icarus::protocol::test::COLOUR_UNSPECIFIED);
+			CHECK(BrokenIn(values) == "icarus.protocol.test.Values.colours");
+		}
+		SUBCASE("A message inside one of its own type")
+		{
+			values.mutable_children(1)->set_speed(
+			    std::numeric_limits<float>::quiet_NaN());
+			CHECK(BrokenIn(values) == "icarus.protocol.test.Values.speed");
+		}
+	}
 }

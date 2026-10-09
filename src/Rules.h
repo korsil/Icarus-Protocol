@@ -31,6 +31,8 @@ namespace icarus::protocol
 		struct Rule
 		{
 			const google::protobuf::FieldDescriptor *field = nullptr;
+			// repeated
+			std::optional<std::size_t> maxCount;
 			// string and bytes
 			std::optional<std::size_t> maxBytes;
 			// Numbers. Floats and doubles are finite with no option.

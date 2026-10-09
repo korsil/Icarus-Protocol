@@ -105,6 +105,10 @@ namespace icarus::protocol
 			    field->options().GetExtension(icarus::protocol::bounds);
 			Rule rule;
 			rule.field = field;
+			if (field->is_repeated() && bounds.has_max_count())
+			{
+				rule.maxCount = bounds.max_count();
+			}
 			if (field->cpp_type() == FieldDescriptor::CPPTYPE_STRING &&
 			    bounds.has_max_bytes())
 			{
@@ -131,8 +135,8 @@ namespace icarus::protocol
 			rule.knownEnum = field->cpp_type() == FieldDescriptor::CPPTYPE_ENUM;
 			const bool inside = field->message_type() != nullptr &&
 			                    Add(field->message_type(), filling);
-			if (inside || rule.maxBytes || rule.finite || rule.min ||
-			    rule.max || rule.below || rule.knownEnum)
+			if (inside || rule.maxCount || rule.maxBytes || rule.finite ||
+			    rule.min || rule.max || rule.below || rule.knownEnum)
 			{
 				rules.push_back(rule);
 			}
@@ -157,6 +161,11 @@ namespace icarus::protocol
 			if (field->is_repeated())
 			{
 				const int count = reflection->FieldSize(message, field);
+				if (rule.maxCount &&
+				    static_cast<std::size_t>(count) > *rule.maxCount)
+				{
+					return field;
+				}
 				for (int i = 0; i < count; ++i)
 				{
 					if (const FieldDescriptor *broken =
