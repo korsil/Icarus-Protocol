@@ -54,4 +54,24 @@ TEST_SUITE("unit")
 		}
 		CHECK(BrokenIn(values) == "icarus.protocol.test.Values.speed");
 	}
+
+	TEST_CASE("An enum value of 0, or one the schema doesn't know, breaks a "
+	          "rule with no bound declared")
+	{
+		Values values = Kept();
+		values.set_colour(icarus::protocol::test::COLOUR_GREEN);
+		CHECK(BrokenIn(values) == "");
+
+		SUBCASE("0")
+		{
+			values.set_colour(icarus::protocol::test::COLOUR_UNSPECIFIED);
+		}
+		SUBCASE("Unknown")
+		{
+			// Enums are open in edition 2024, so a parsed packet keeps a
+			// value the schema doesn't know.
+			values.set_colour(static_cast<icarus::protocol::test::Colour>(3));
+		}
+		CHECK(BrokenIn(values) == "icarus.protocol.test.Values.colour");
+	}
 }

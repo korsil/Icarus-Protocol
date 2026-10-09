@@ -38,6 +38,9 @@ namespace icarus::protocol
 			std::optional<double> min;
 			std::optional<double> max;
 			std::optional<double> below;
+			// Enums: a value other than 0 that the schema knows, with no
+			// option.
+			bool knownEnum = false;
 
 			bool Keeps(double number) const;
 		};

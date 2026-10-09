@@ -128,10 +128,11 @@ namespace icarus::protocol
 					rule.below = bounds.below();
 				}
 			}
+			rule.knownEnum = field->cpp_type() == FieldDescriptor::CPPTYPE_ENUM;
 			const bool inside = field->message_type() != nullptr &&
 			                    Add(field->message_type(), filling);
 			if (inside || rule.maxBytes || rule.finite || rule.min ||
-			    rule.max || rule.below)
+			    rule.max || rule.below || rule.knownEnum)
 			{
 				rules.push_back(rule);
 			}
@@ -153,6 +154,19 @@ namespace icarus::protocol
 		for (const Rule &rule : table->second)
 		{
 			const FieldDescriptor *field = rule.field;
+			if (field->is_repeated())
+			{
+				const int count = reflection->FieldSize(message, field);
+				for (int i = 0; i < count; ++i)
+				{
+					if (const FieldDescriptor *broken =
+					        Broken(rule, message, i))
+					{
+						return broken;
+					}
+				}
+				continue;
+			}
 			if (field->message_type() != nullptr &&
 			    !reflection->HasField(message, field))
 			{
@@ -189,6 +203,17 @@ namespace icarus::protocol
 			        : reflection->GetStringReference(message, field, &scratch);
 			return rule.maxBytes && value.size() > *rule.maxBytes ? field
 			                                                      : nullptr;
+		}
+		case FieldDescriptor::CPPTYPE_ENUM:
+		{
+			const int value =
+			    repeated
+			        ? reflection->GetRepeatedEnumValue(message, field, index)
+			        : reflection->GetEnumValue(message, field);
+			const bool known =
+			    value != 0 &&
+			    field->enum_type()->FindValueByNumber(value) != nullptr;
+			return rule.knownEnum && !known ? field : nullptr;
 		}
 		default:
 			return IsNumber(*field) &&
