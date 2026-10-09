@@ -1,5 +1,6 @@
 #pragma once
 
+#include <icarus/protocol/Version.h>
 #include <icarus/protocol/client.pb.h>
 #include <icarus/protocol/server.pb.h>
 

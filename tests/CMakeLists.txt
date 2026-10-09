@@ -10,6 +10,15 @@ target_link_libraries(IcarusProtocol.Tests PRIVATE
 # The standard headers rather than doctest's own declarations of std, so a
 # failed check can print a std::string_view.
 target_compile_definitions(IcarusProtocol.Tests PRIVATE DOCTEST_CONFIG_USE_STD_HEADERS)
+# The version tests run protoc on the schema and on copies of it, each case in
+# its own directory under scratch/<config>.
+list(JOIN _schema " " _schema_arguments)
+target_compile_definitions(IcarusProtocol.Tests PRIVATE
+	"ICARUS_PROTOCOL_PROTOC=\"$<TARGET_FILE:protobuf::protoc>\""
+	"ICARUS_PROTOCOL_CMAKE=\"${CMAKE_COMMAND}\""
+	"ICARUS_PROTOCOL_SCHEMA_DIR=\"${_schema_dir}\""
+	"ICARUS_PROTOCOL_SCHEMA=\"${_schema_arguments}\""
+	"ICARUS_PROTOCOL_SCRATCH=\"${CMAKE_CURRENT_BINARY_DIR}/scratch/$<CONFIG>\"")
 icarus_protocol_warnings(IcarusProtocol.Tests)
 
 if(ICARUS_PROTOCOL_ASAN_RUNTIME_DIR)

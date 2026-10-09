@@ -22,8 +22,9 @@ protobuf runtime (v36.2) on abseil 20250512.1.
 
 protoc generates the C++ code at build time into `<build>/generated/`, so
 generated files are never committed. Include them as
-`<icarus/protocol/client.pb.h>` and `<icarus/protocol/server.pb.h>`; `Codec.h`
-includes both.
+`<icarus/protocol/client.pb.h>` and `<icarus/protocol/server.pb.h>`. The
+build also writes `<icarus/protocol/Version.h>` there (see Schema). `Codec.h`
+includes all three.
 
 ## Build
 
@@ -150,6 +151,23 @@ Run this repo's `check` workflow before pinning a protocol change.
   different protocol versions must both understand them, so their ids and
   fields never change. New `Disconnect` reasons may be added; existing ones
   keep their numbers.
+- The protocol version is a hash of the schema, so nobody bumps it by hand.
+  protoc writes the schema's descriptor set with no imports and no source
+  info, and the build takes the first 64 bits of its SHA-256. The generated
+  `Version.h` holds it as `kProtocolVersion`, and its first 8 hex digits as
+  `kProtocolVersionShort` for logs and the login screen. A schema edit
+  regenerates both on the next build. `Hello` carries the version, and the
+  client's and the server's must match exactly.
+- Names, numbers, types and options change the version, our own options as
+  well as protobuf's, such as `features.field_presence`. So does adding,
+  removing or reordering messages, fields or enum values, and adding a schema
+  file.
+- Comments and formatting leave the version as it is. The descriptor set holds
+  no comments, and whitespace, line breaks and line endings never reach it.
+- A protobuf pin bump may change the version with no schema change, if the
+  new protoc writes the descriptor set differently. That's harmless, because
+  client and server both pin the same Icarus-Protocol commit and so hash with
+  the same protoc.
 
 ## Codec
 

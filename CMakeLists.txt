@@ -72,13 +72,27 @@ foreach(_file IN LISTS _schema)
 	list(APPEND _schema_files "${_schema_dir}/${_file}")
 	list(APPEND _generated "${_generated_dir}/${_stem}.pb.h" "${_generated_dir}/${_stem}.pb.cc")
 endforeach()
+# protoc also writes the schema's descriptor set, whose hash is the protocol
+# version. Without --include_imports and --include_source_info, the set leaves
+# out the google/protobuf imports and the comments.
+set(_descriptor_set "${CMAKE_CURRENT_BINARY_DIR}/schema.binpb")
 add_custom_command(
-	OUTPUT ${_generated}
+	OUTPUT ${_generated} "${_descriptor_set}"
 	COMMAND "${CMAKE_COMMAND}" -E make_directory "${_generated_dir}"
-	COMMAND protobuf::protoc -I "${_schema_dir}" "--cpp_out=${_generated_dir}" ${_schema}
+	COMMAND protobuf::protoc -I "${_schema_dir}" "--cpp_out=${_generated_dir}"
+		"--descriptor_set_out=${_descriptor_set}" ${_schema}
 	DEPENDS ${_schema_files} "$<TARGET_FILE:protobuf::protoc>"
 	COMMENT "Generating the C++ code for the protocol schema"
 	VERBATIM)
+set(_version_header "${_generated_dir}/icarus/protocol/Version.h")
+add_custom_command(
+	OUTPUT "${_version_header}"
+	COMMAND "${CMAKE_COMMAND}" "-DDESCRIPTOR_SET=${_descriptor_set}"
+		"-DOUTPUT=${_version_header}" -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/ProtocolVersion.cmake"
+	DEPENDS "${_descriptor_set}" "${CMAKE_CURRENT_SOURCE_DIR}/cmake/ProtocolVersion.cmake"
+	COMMENT "Hashing the protocol schema into the protocol version"
+	VERBATIM)
+list(APPEND _generated "${_version_header}")
 
 add_library(IcarusProtocol STATIC
 	include/icarus/protocol/Codec.h
