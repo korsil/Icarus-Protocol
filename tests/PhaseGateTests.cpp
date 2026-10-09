@@ -43,4 +43,14 @@ TEST_SUITE("unit")
 			      (phase == icarus::protocol::PHASE_HELLO));
 		}
 	}
+
+	TEST_CASE("Ping is accepted in every phase after hello")
+	{
+		for (const Phase phase : Phases())
+		{
+			CAPTURE(icarus::protocol::Phase_Name(phase));
+			CHECK(Accepts(phase, ClientPacket::kPing) ==
+			      (phase != icarus::protocol::PHASE_HELLO));
+		}
+	}
 }

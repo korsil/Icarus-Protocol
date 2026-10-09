@@ -29,7 +29,13 @@ message ClientPacket {
     Hello hello = 100 [(accepted_in) = PHASE_HELLO];
     Credentials credentials = 101;
     Login login = 102;
-    Ping ping = 103;
+    Ping ping = 103 [
+      (accepted_in) = PHASE_AUTH,
+      (accepted_in) = PHASE_LOGIN,
+      (accepted_in) = PHASE_SELECT,
+      (accepted_in) = PHASE_WORLD_ENTRY,
+      (accepted_in) = PHASE_WORLD
+    ];
 
     // 150-199: character select.
     CharacterSelect character_select = 150;
