@@ -109,9 +109,11 @@ add_library(Icarus::Protocol ALIAS IcarusProtocol)
 target_include_directories(IcarusProtocol PUBLIC
 	"${CMAKE_CURRENT_SOURCE_DIR}/include"
 	"${_generated_dir}")
+# utf8_validity is protobuf's own UTF-8 check, which Encode runs before
+# serializing.
 target_link_libraries(IcarusProtocol
 	PUBLIC protobuf::libprotobuf
-	PRIVATE absl::log)
+	PRIVATE absl::log absl::strings utf8_validity)
 icarus_protocol_warnings(IcarusProtocol)
 # The generated parse tables take offsetof of fields in classes that aren't
 # standard-layout.

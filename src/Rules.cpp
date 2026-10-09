@@ -2,6 +2,9 @@
 
 #include <icarus/protocol/options.pb.h>
 
+// protobuf's own UTF-8 check, the one its parser runs.
+#include <utf8_validity.h>
+
 #include <cmath>
 #include <string>
 
@@ -72,16 +75,63 @@ namespace icarus::protocol
 
 	} // namespace
 
-	Rules::Rules(const Descriptor *root)
+	Rules::Rules(const Descriptor *root, Kind kind) : kind_(kind)
 	{
 		std::set<const Descriptor *> filling;
 		Add(root, filling);
+	}
+
+	bool Rules::Rule::Checks() const
+	{
+		return maxCount || maxBytes || utf8 || finite || min || max || below ||
+		       knownEnum;
 	}
 
 	bool Rules::Rule::Keeps(double number) const
 	{
 		return (!finite || std::isfinite(number)) && (!min || number >= *min) &&
 		       (!max || number <= *max) && (!below || number < *below);
+	}
+
+	Rules::Rule Rules::RuleFor(const FieldDescriptor &field) const
+	{
+		Rule rule;
+		rule.field = &field;
+		if (kind_ == Kind::Text)
+		{
+			rule.utf8 = field.type() == FieldDescriptor::TYPE_STRING;
+			return rule;
+		}
+		const Bounds &bounds =
+		    field.options().GetExtension(icarus::protocol::bounds);
+		if (field.is_repeated() && bounds.has_max_count())
+		{
+			rule.maxCount = bounds.max_count();
+		}
+		if (field.cpp_type() == FieldDescriptor::CPPTYPE_STRING &&
+		    bounds.has_max_bytes())
+		{
+			rule.maxBytes = bounds.max_bytes();
+		}
+		if (IsNumber(field))
+		{
+			rule.finite = field.cpp_type() == FieldDescriptor::CPPTYPE_FLOAT ||
+			              field.cpp_type() == FieldDescriptor::CPPTYPE_DOUBLE;
+			if (bounds.has_min())
+			{
+				rule.min = bounds.min();
+			}
+			if (bounds.has_max())
+			{
+				rule.max = bounds.max();
+			}
+			if (bounds.has_below())
+			{
+				rule.below = bounds.below();
+			}
+		}
+		rule.knownEnum = field.cpp_type() == FieldDescriptor::CPPTYPE_ENUM;
+		return rule;
 	}
 
 	bool Rules::Add(const Descriptor *type,
@@ -101,42 +151,10 @@ namespace icarus::protocol
 		for (int i = 0; i < type->field_count(); ++i)
 		{
 			const FieldDescriptor *field = type->field(i);
-			const Bounds &bounds =
-			    field->options().GetExtension(icarus::protocol::bounds);
-			Rule rule;
-			rule.field = field;
-			if (field->is_repeated() && bounds.has_max_count())
-			{
-				rule.maxCount = bounds.max_count();
-			}
-			if (field->cpp_type() == FieldDescriptor::CPPTYPE_STRING &&
-			    bounds.has_max_bytes())
-			{
-				rule.maxBytes = bounds.max_bytes();
-			}
-			if (IsNumber(*field))
-			{
-				rule.finite =
-				    field->cpp_type() == FieldDescriptor::CPPTYPE_FLOAT ||
-				    field->cpp_type() == FieldDescriptor::CPPTYPE_DOUBLE;
-				if (bounds.has_min())
-				{
-					rule.min = bounds.min();
-				}
-				if (bounds.has_max())
-				{
-					rule.max = bounds.max();
-				}
-				if (bounds.has_below())
-				{
-					rule.below = bounds.below();
-				}
-			}
-			rule.knownEnum = field->cpp_type() == FieldDescriptor::CPPTYPE_ENUM;
+			const Rule rule = RuleFor(*field);
 			const bool inside = field->message_type() != nullptr &&
 			                    Add(field->message_type(), filling);
-			if (inside || rule.maxCount || rule.maxBytes || rule.finite ||
-			    rule.min || rule.max || rule.below || rule.knownEnum)
+			if (inside || rule.Checks())
 			{
 				rules.push_back(rule);
 			}
@@ -210,8 +228,10 @@ namespace icarus::protocol
 			        ? reflection->GetRepeatedStringReference(message, field,
 			                                                 index, &scratch)
 			        : reflection->GetStringReference(message, field, &scratch);
-			return rule.maxBytes && value.size() > *rule.maxBytes ? field
-			                                                      : nullptr;
+			const bool keeps =
+			    (!rule.maxBytes || value.size() <= *rule.maxBytes) &&
+			    (!rule.utf8 || utf8_range::IsStructurallyValid(value));
+			return keeps ? nullptr : field;
 		}
 		case FieldDescriptor::CPPTYPE_ENUM:
 		{

@@ -19,7 +19,17 @@ namespace icarus::protocol
 	class Rules
 	{
 	  public:
-		explicit Rules(const google::protobuf::Descriptor *root);
+		enum class Kind
+		{
+			// What Decode holds a client packet to: each field's bounds
+			// (options.proto), finite floats, and enum values other than 0
+			// that the schema knows.
+			Bounds,
+			// What Encode holds every packet to: valid UTF-8 in each string.
+			Text
+		};
+
+		Rules(const google::protobuf::Descriptor *root, Kind kind);
 
 		// The first field of `message`, or of a message inside it, that
 		// breaks a rule. Null when every field keeps them, and for a type
@@ -35,6 +45,8 @@ namespace icarus::protocol
 			std::optional<std::size_t> maxCount;
 			// string and bytes
 			std::optional<std::size_t> maxBytes;
+			// string
+			bool utf8 = false;
 			// Numbers. Floats and doubles are finite with no option.
 			bool finite = false;
 			std::optional<double> min;
@@ -44,9 +56,11 @@ namespace icarus::protocol
 			// option.
 			bool knownEnum = false;
 
+			bool Checks() const;
 			bool Keeps(double number) const;
 		};
 
+		Rule RuleFor(const google::protobuf::FieldDescriptor &field) const;
 		// Fills the table of `type` and of the types inside it. True when
 		// `type` has something to check.
 		bool Add(const google::protobuf::Descriptor *type,
@@ -55,6 +69,7 @@ namespace icarus::protocol
 		Broken(const Rule &rule, const google::protobuf::Message &message,
 		       int index) const;
 
+		Kind kind_;
 		std::unordered_map<const google::protobuf::Descriptor *,
 		                   std::vector<Rule>>
 		    tables_;

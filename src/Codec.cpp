@@ -3,6 +3,7 @@
 #include <icarus/protocol/Codec.h>
 
 #include <absl/log/log.h>
+#include <absl/strings/str_cat.h>
 
 namespace icarus::protocol
 {
@@ -10,11 +11,18 @@ namespace icarus::protocol
 	namespace
 	{
 
-		// Built on the first Decode, once the schema's custom options are
-		// registered.
+		// Each table is built on first use, once the schema's custom options
+		// are registered.
 		const Rules &ClientBounds()
 		{
-			static const Rules rules(client::ClientPacket::descriptor());
+			static const Rules rules(client::ClientPacket::descriptor(),
+			                         Rules::Kind::Bounds);
+			return rules;
+		}
+
+		template <typename Envelope> const Rules &TextIn()
+		{
+			static const Rules rules(Envelope::descriptor(), Rules::Kind::Text);
 			return rules;
 		}
 
@@ -26,6 +34,15 @@ namespace icarus::protocol
 			return { name.data(), name.size() };
 		}
 
+		// "client packet Hello (id 100)", for log lines.
+		template <typename Packet>
+		std::string Named(const Packet &packet, std::string_view direction)
+		{
+			return absl::StrCat(direction, " packet ",
+			                    PacketName(packet.packet_case()), " (id ",
+			                    static_cast<int>(packet.packet_case()), ")");
+		}
+
 		template <typename Packet>
 		bool EncodeEnvelope(const Packet &packet, std::string_view direction,
 		                    std::size_t cap, std::string &out)
@@ -33,10 +50,17 @@ namespace icarus::protocol
 			const std::size_t length = packet.ByteSizeLong();
 			if (length > cap)
 			{
-				ABSL_LOG(ERROR) << "Not encoding " << direction << " packet "
-				                << PacketName(packet.packet_case()) << " (id "
-				                << packet.packet_case() << "): " << length
-				                << " bytes, over the cap of " << cap;
+				ABSL_LOG(ERROR)
+				    << "Not encoding " << Named(packet, direction) << ": "
+				    << length << " bytes, over the cap of " << cap;
+				return false;
+			}
+			// Serializing would only log invalid UTF-8, and send it.
+			if (const auto *field = TextIn<Packet>().Broken(packet))
+			{
+				ABSL_LOG(ERROR)
+				    << "Not encoding " << Named(packet, direction) << ": "
+				    << FullName(*field) << " isn't valid UTF-8";
 				return false;
 			}
 			AppendLengthPrefix(out, length);

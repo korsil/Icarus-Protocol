@@ -69,4 +69,38 @@ TEST_SUITE("unit")
 		CAPTURE(errors.lines[0]);
 		CHECK(errors.lines[0].find(packetName) != std::string::npos);
 	}
+
+	TEST_CASE("A string that isn't valid UTF-8 encodes to nothing, and is "
+	          "logged with its field")
+	{
+		std::string out = "bytes already there";
+		LoggedErrors errors;
+		std::string packetName;
+		std::string field;
+
+		SUBCASE("A client login with half of a 2-byte letter")
+		{
+			ClientPacket packet;
+			packet.mutable_credentials()->set_login("\xc3");
+			CHECK_FALSE(Encode(packet, out));
+			packetName = "client packet Credentials";
+			field = "icarus.protocol.client.Credentials.login";
+		}
+		SUBCASE("The second character name in a server packet")
+		{
+			ServerPacket packet;
+			auto *list = packet.mutable_character_list();
+			list->add_characters()->set_name("N\xc3\xa9ro");
+			list->add_characters()->set_name("\xff");
+			CHECK_FALSE(Encode(packet, out));
+			packetName = "server packet CharacterList";
+			field = "icarus.protocol.server.CharacterList.Character.name";
+		}
+
+		CHECK(out == "bytes already there");
+		REQUIRE(errors.lines.size() == 1);
+		CAPTURE(errors.lines[0]);
+		CHECK(errors.lines[0].find(packetName) != std::string::npos);
+		CHECK(errors.lines[0].find(field) != std::string::npos);
+	}
 }
