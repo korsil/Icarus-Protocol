@@ -23,6 +23,7 @@ option features.field_presence = IMPLICIT;
 //
 // Decode also refuses, with no option, a float that isn't finite and an enum
 // value that is 0 or that the schema doesn't know.
+//
 // Each bound has explicit presence, so one left out is unset rather than 0.
 message Bounds {
   // string and bytes: the most bytes. A string's limit counts UTF-8 bytes,
