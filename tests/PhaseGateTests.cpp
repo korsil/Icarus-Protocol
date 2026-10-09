@@ -93,6 +93,46 @@ TEST_SUITE("unit")
 		}
 	}
 
+	TEST_CASE("Every client packet is accepted in some phase")
+	{
+		// A packet that no phase accepts could never be sent.
+		for (const auto *packet : Packets::PacketsOf<ClientPacket>())
+		{
+			CAPTURE(PacketName(IdOf(packet)));
+			bool accepted = false;
+			for (const Phase phase : Phases())
+			{
+				accepted = accepted || Accepts(phase, IdOf(packet));
+			}
+			CHECK(accepted);
+		}
+	}
+
+	TEST_CASE("No phase accepts no packet or an unknown packet id")
+	{
+		for (const Phase phase : Phases())
+		{
+			CAPTURE(Phase_Name(phase));
+			CHECK_FALSE(Accepts(phase, ClientPacket::PACKET_NOT_SET));
+			// 99 is in the unused ids 16-99, and 2047 in the last free block.
+			CHECK_FALSE(
+			    Accepts(phase, static_cast<ClientPacket::PacketCase>(99)));
+			CHECK_FALSE(
+			    Accepts(phase, static_cast<ClientPacket::PacketCase>(2047)));
+		}
+	}
+
+	TEST_CASE("The unspecified phase, and one the schema doesn't declare, "
+	          "accept no packet")
+	{
+		for (const auto *packet : Packets::PacketsOf<ClientPacket>())
+		{
+			CAPTURE(PacketName(IdOf(packet)));
+			CHECK_FALSE(Accepts(PHASE_UNSPECIFIED, IdOf(packet)));
+			CHECK_FALSE(Accepts(static_cast<Phase>(99), IdOf(packet)));
+		}
+	}
+
 	TEST_CASE("Hello is accepted only in hello")
 	{
 		for (const Phase phase : Phases())
