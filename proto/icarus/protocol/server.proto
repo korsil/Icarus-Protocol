@@ -11,12 +11,14 @@ import "icarus/protocol/common.proto";
 // sets EXPLICIT.
 option features.field_presence = IMPLICIT;
 
-// One server packet. The field number of each packet is its packet id:
-// 1-15 (one-byte tags) for the most frequent packets, then blocks of 100 from
-// 100 upward, all within 2047: 100-199 session, 200-299 characters, 300-399
-// world. Ids are never reused.
+// One server packet. The field number of each packet is its packet id. A new
+// packet takes the next free id in its domain's block, from the table in
+// common.proto; ids 1-15 are only for packets sent about once a second or
+// more. An id is never reused once merged: a retired packet's id and field
+// name go into `reserved` here.
 message ServerPacket {
   oneof packet {
+    // 1-15: the most frequent packets.
     Move move = 1;
     Stop stop = 2;
     Attack attack = 3;
@@ -25,16 +27,19 @@ message ServerPacket {
     Damage damage = 6;
     Health health = 7;
     Die die = 8;
-    Update update = 9;
-    Pong pong = 10;
 
+    // 100-149: session.
     Disconnect disconnect = 100;
     Welcome welcome = 101;
     AuthOk auth_ok = 102;
+    Pong pong = 103;
 
-    CharacterList character_list = 200;
+    // 150-199: character select.
+    CharacterList character_list = 150;
 
-    EnterWorld enter_world = 300;
+    // 200-249: world.
+    EnterWorld enter_world = 200;
+    Update update = 201;
   }
 }
 

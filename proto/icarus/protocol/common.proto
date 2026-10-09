@@ -1,4 +1,25 @@
-// Value types that client and server packets share.
+// What client and server packets share: the value types below, and the table
+// of packet id blocks.
+//
+// Packet id blocks. A packet's id is its field number in ClientPacket or
+// ServerPacket. Ids 1-15 go only to the packets a connection sends or gets
+// about once a second or more in a busy game map. Every other packet takes
+// the next free id in its domain's block. Blocks hold 50 ids each and both
+// directions share them, so a domain has the same block in both envelopes. A
+// new domain takes the lowest free block, and so does a domain that fills its
+// own: list the new block next to the first. Why, with sources: the README,
+// "Packet ids".
+//
+//   1-15       the most frequent packets, any domain (one-byte tags)
+//   16-99      unused: blocks start at 100, where Hello and Disconnect are
+//              frozen
+//   100-149    session
+//   150-199    character select
+//   200-249    world
+//   250-299    combat
+//   300-349    GM
+//   350-1999   free, 33 blocks of 50
+//   2000-2047  free, a last block of 48: past 2047 a tag takes three bytes
 edition = "2024";
 
 package icarus.protocol;

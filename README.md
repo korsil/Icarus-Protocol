@@ -145,10 +145,8 @@ Run this repo's `check` workflow before pinning a protocol change.
 - The schema holds only the packets the playable slice uses: 13 client
   packets and 15 server packets.
 - Each direction has one envelope, `ClientPacket` or `ServerPacket`, holding
-  one `oneof`. A packet's field number in it is its packet id: 1-15 (one-byte
-  tags) for the packets the world sends most often, then blocks of 100 from
-  100 upward, all within 2047: 100-199 session, 200-299 characters, 300-399
-  world, 400-499 GM. Ids are never reused.
+  one `oneof`. A packet's field number in it is its packet id; "Packet ids"
+  below says how to pick one.
 - `Hello` (client, id 100) and `Disconnect` (server, id 100) are frozen: two
   different protocol versions must both understand them, so their ids and
   fields never change. New `Disconnect` reasons may be added; existing ones
@@ -167,6 +165,86 @@ Run this repo's `check` workflow before pinning a protocol change.
   - client packets carry no timestamps.
 - `Credentials.password` is marked `debug_redact`, so `ToText` never prints
   it.
+
+## Packet ids
+
+A packet's id is its field number in `ClientPacket` or `ServerPacket`. On the
+wire it is the packet's tag: a varint of `(id << 3) | 2`, with 7 bits of
+payload per byte ([encoding][encoding]). Ids 1-15 take one byte, 16-2047 two,
+and 2048-262143 three. Protobuf allows field numbers up to 536,870,911, except
+19,000-19,999 ([assigning field numbers][assigning]); these ids stay below 2048.
+
+To add a packet:
+
+1. If a connection sends or gets it about once a second or more in a busy
+   game map, it may take a free id in 1-15. Today those are movement, combat
+   and characters coming into and leaving view: client `Move`, `Stop`,
+   `Attack` and `Hit`; server `Move`, `Stop`, `Attack`, `Spawn`, `Remove`,
+   `Damage`, `Health` and `Die`.
+2. Otherwise it takes the next free id in its domain's block. The block table
+   is at the top of `proto/icarus/protocol/common.proto`. A block holds 50 ids,
+   and both directions share the table, so a domain has the same block in each
+   envelope: `Ping` and `Pong` are both 103 in the session block.
+3. A new domain takes the lowest free block. So does a domain that has filled
+   its block, and the table lists the new block next to its first one.
+
+Why these numbers:
+
+- **One-byte ids are scarce.** Each direction has 15, and an id is never
+  reused, so a packet that leaves 1-15 takes its id with it. Protobuf gives
+  1-15 to "the most-frequently-set fields" ([assigning field
+  numbers][assigning]). Here the byte is paid on every packet: a server `Move`
+  carries it for each leg of every character in view, while `Ping` goes out
+  once every 5 s. The rate rule leaves 11 client ids and 7 server ids free for
+  packets a later feature sends that often, such as items dropping in view or
+  skill effects.
+- **Blocks of 50, not 100.** From 100 to 2047 there is room for 39 blocks of
+  50 but only 19 of 100. The legacy server's `packet.h` has 75 client and 110
+  server headers, plus subheaders, which group into about 30 domains: items,
+  shops, trade, chat, party, guild, quests, skills and more. Its largest, the
+  guild, has 21 server subheaders and 15 client ones, so 50 ids hold a domain.
+- **A full block continues elsewhere.** Steam numbers its messages in blocks
+  per subsystem from round numbers (`BaseGeneral` 100, `BaseGM` 300,
+  `BaseClient` 700), and its client messages ran out twice and went on at
+  `BaseClient2` 5400 and `BaseClient3` 9800 ([emsg.steamd][steam]). Here
+  the table lists every block a domain has.
+- **Blocks start at 100,** where `Hello` and `Disconnect` were frozen first,
+  so 16-99 stays unused. Past 2047 a tag takes three bytes, so the blocks end
+  there. If they ever run out, rare packets can go above 2047 for one more byte
+  each.
+- **Blocks keep parallel work apart.** Two tickets that add packets to
+  different domains take ids from different blocks, so their merges can't
+  collide on a number, and an id in a log names its domain.
+- **One envelope holds any number of packets.** Protobuf warns against
+  messages with hundreds of fields, since in C++ each costs about 65 bits
+  whether it is set or not ([dos and don'ts][lots]). The envelopes don't pay
+  that: the fields of a oneof share memory ([oneof][oneof]).
+
+Retiring an id:
+
+- An id that has been merged is never used again. "Reusing a field number
+  makes decoding wire-format messages ambiguous" ([assigning field
+  numbers][assigning]), and protobuf's best practices say the same ([dos and
+  don'ts][reuse]). Until an id is merged, it can still change.
+- A retired packet's field goes out of the envelope, and its id and field
+  name go into `reserved` there, in two statements, since one statement can't
+  mix numbers and names: `reserved 104;` and `reserved retired_packet;`.
+  Edition 2024 writes reserved names as identifiers, without quotes. Protobuf
+  asks for the name too, for text format ([deleting fields][deleting]): no
+  later packet can take the name, so an old `ToText` trace still means what it
+  said.
+- The same goes for a field inside a packet and for an enum value ([dos and
+  don'ts][reserve]). Inside a packet, fields 1-15 also take a one-byte tag, so
+  they go to the fields set most often.
+
+[encoding]: https://protobuf.dev/programming-guides/encoding/#structure
+[assigning]: https://protobuf.dev/programming-guides/editions/#assigning
+[deleting]: https://protobuf.dev/programming-guides/editions/#deleting
+[oneof]: https://protobuf.dev/programming-guides/editions/#oneof
+[reuse]: https://protobuf.dev/best-practices/dos-donts/#reuse-number
+[reserve]: https://protobuf.dev/best-practices/dos-donts/#reserve-tag-numbers
+[lots]: https://protobuf.dev/best-practices/dos-donts/#lots-of-fields
+[steam]: https://github.com/SteamRE/SteamKit/blob/master/Resources/SteamLanguage/emsg.steamd
 
 ## Codec
 

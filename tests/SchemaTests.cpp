@@ -27,8 +27,9 @@ namespace
 		return names;
 	}
 
-	// Packets with ids 1-15, whose tag takes one byte: the ones the world
-	// sends most often.
+	// Packets with ids 1-15, whose tag takes one byte: the ones a connection
+	// sends or gets about once a second or more in a busy game map. Every
+	// other packet takes a two-byte id in its domain's block, from 100 up.
 	template <typename Envelope>
 	void CheckOneByteIds(const std::set<std::string> &frequent)
 	{
@@ -83,11 +84,9 @@ TEST_SUITE("unit")
 
 	TEST_CASE("Only the most frequent packets have one-byte packet ids")
 	{
-		CheckOneByteIds<ClientPacket>(
-		    { "Move", "Stop", "Attack", "Hit", "Target", "Ping" });
+		CheckOneByteIds<ClientPacket>({ "Move", "Stop", "Attack", "Hit" });
 		CheckOneByteIds<ServerPacket>({ "Move", "Stop", "Attack", "Spawn",
-		                                "Remove", "Damage", "Health", "Die",
-		                                "Update", "Pong" });
+		                                "Remove", "Damage", "Health", "Die" });
 	}
 
 	TEST_CASE("No packet field is a plain int32, int64 or double")
