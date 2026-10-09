@@ -18,6 +18,7 @@ namespace
 	using icarus::protocol::DecodeStatus;
 	using icarus::protocol::MalformedReason;
 	using icarus::protocol::client::ClientPacket;
+	using icarus::protocol::server::ServerPacket;
 
 	DecodeResult Decoded(const ClientPacket &packet)
 	{
@@ -138,5 +139,21 @@ TEST_SUITE("unit")
 			    -std::numeric_limits<float>::infinity());
 		}
 		CheckOutOfBounds(packet, "icarus.protocol.client.Stop.yaw");
+	}
+
+	TEST_CASE("A server packet is bounded only by the cap")
+	{
+		ServerPacket packet;
+		auto *spawn = packet.mutable_spawn();
+		spawn->set_kind(icarus::protocol::server::Spawn::KIND_UNSPECIFIED);
+		spawn->set_yaw(std::numeric_limits<float>::quiet_NaN());
+		spawn->set_name(std::string(4000, 'n'));
+		const std::vector<std::uint8_t> bytes = Packets::Encoded(packet);
+
+		ServerPacket decoded;
+		const DecodeResult result =
+		    icarus::protocol::Decode(bytes.data(), bytes.size(), decoded);
+		CHECK(result.status == DecodeStatus::Complete);
+		CHECK(result.size == bytes.size());
 	}
 }
