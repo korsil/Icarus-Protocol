@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <string>
+#include <string_view>
 
 // Turns packets into bytes and back. On the wire each packet is a varint
 // length, then one envelope (ClientPacket or ServerPacket) of that many
@@ -65,5 +66,18 @@ namespace icarus::protocol
 
 	// Appends `length` as a varint, with no check against the caps.
 	void AppendLengthPrefix(std::string &out, std::uint64_t length);
+
+	// The name of the packet with packet id `id`, such as "Move", for logs and
+	// packet traces. Empty for no packet and for an id the schema doesn't
+	// know.
+	std::string_view PacketName(client::ClientPacket::PacketCase id);
+	std::string_view PacketName(server::ServerPacket::PacketCase id);
+
+	// The fields of `message`, an envelope or a packet, as one line of protobuf
+	// text format for packet traces: `move { destination { x: 1 y: 2 } }`.
+	// Strings print quoted, with line breaks and non-ASCII bytes escaped. A
+	// packet field marked debug_redact, such as the password, prints as
+	// [REDACTED].
+	std::string ToText(const google::protobuf::Message &message);
 
 } // namespace icarus::protocol
