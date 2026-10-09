@@ -7,15 +7,80 @@
 namespace icarus::protocol
 {
 
-	using google::protobuf::Descriptor;
-	using google::protobuf::FieldDescriptor;
-	using google::protobuf::Message;
-	using google::protobuf::Reflection;
+	namespace
+	{
+
+		using google::protobuf::Descriptor;
+		using google::protobuf::FieldDescriptor;
+		using google::protobuf::Message;
+		using google::protobuf::Reflection;
+
+		bool IsNumber(const FieldDescriptor &field)
+		{
+			switch (field.cpp_type())
+			{
+			case FieldDescriptor::CPPTYPE_INT32:
+			case FieldDescriptor::CPPTYPE_INT64:
+			case FieldDescriptor::CPPTYPE_UINT32:
+			case FieldDescriptor::CPPTYPE_UINT64:
+			case FieldDescriptor::CPPTYPE_FLOAT:
+			case FieldDescriptor::CPPTYPE_DOUBLE:
+				return true;
+			default:
+				return false;
+			}
+		}
+
+		// The value of a number field, or of element `index` of a repeated
+		// one. A double holds every 32-bit integer and every float exactly.
+		double NumberIn(const Message &message, const FieldDescriptor *field,
+		                int index)
+		{
+			const Reflection *reflection = message.GetReflection();
+			const bool repeated = index >= 0;
+			switch (field->cpp_type())
+			{
+			case FieldDescriptor::CPPTYPE_INT32:
+				return repeated
+				           ? reflection->GetRepeatedInt32(message, field, index)
+				           : reflection->GetInt32(message, field);
+			case FieldDescriptor::CPPTYPE_INT64:
+				return static_cast<double>(
+				    repeated
+				        ? reflection->GetRepeatedInt64(message, field, index)
+				        : reflection->GetInt64(message, field));
+			case FieldDescriptor::CPPTYPE_UINT32:
+				return repeated ? reflection->GetRepeatedUInt32(message, field,
+				                                                index)
+				                : reflection->GetUInt32(message, field);
+			case FieldDescriptor::CPPTYPE_UINT64:
+				return static_cast<double>(
+				    repeated
+				        ? reflection->GetRepeatedUInt64(message, field, index)
+				        : reflection->GetUInt64(message, field));
+			case FieldDescriptor::CPPTYPE_FLOAT:
+				return repeated
+				           ? reflection->GetRepeatedFloat(message, field, index)
+				           : reflection->GetFloat(message, field);
+			default:
+				return repeated ? reflection->GetRepeatedDouble(message, field,
+				                                                index)
+				                : reflection->GetDouble(message, field);
+			}
+		}
+
+	} // namespace
 
 	Rules::Rules(const Descriptor *root)
 	{
 		std::set<const Descriptor *> filling;
 		Add(root, filling);
+	}
+
+	bool Rules::Rule::Keeps(double number) const
+	{
+		return (!min || number >= *min) && (!max || number <= *max) &&
+		       (!below || number < *below);
 	}
 
 	bool Rules::Add(const Descriptor *type,
@@ -37,20 +102,31 @@ namespace icarus::protocol
 			const FieldDescriptor *field = type->field(i);
 			const Bounds &bounds =
 			    field->options().GetExtension(icarus::protocol::bounds);
-			Rule rule{ field, {} };
-			bool checked = false;
+			Rule rule;
+			rule.field = field;
 			if (field->cpp_type() == FieldDescriptor::CPPTYPE_STRING &&
 			    bounds.has_max_bytes())
 			{
 				rule.maxBytes = bounds.max_bytes();
-				checked = true;
 			}
-			if (field->message_type() != nullptr &&
-			    Add(field->message_type(), filling))
+			if (IsNumber(*field))
 			{
-				checked = true;
+				if (bounds.has_min())
+				{
+					rule.min = bounds.min();
+				}
+				if (bounds.has_max())
+				{
+					rule.max = bounds.max();
+				}
+				if (bounds.has_below())
+				{
+					rule.below = bounds.below();
+				}
 			}
-			if (checked)
+			const bool inside = field->message_type() != nullptr &&
+			                    Add(field->message_type(), filling);
+			if (inside || rule.maxBytes || rule.min || rule.max || rule.below)
 			{
 				rules.push_back(rule);
 			}
@@ -110,7 +186,10 @@ namespace icarus::protocol
 			                                                      : nullptr;
 		}
 		default:
-			return nullptr;
+			return IsNumber(*field) &&
+			               !rule.Keeps(NumberIn(message, field, index))
+			           ? field
+			           : nullptr;
 		}
 	}
 

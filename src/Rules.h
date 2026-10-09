@@ -30,9 +30,15 @@ namespace icarus::protocol
 	  private:
 		struct Rule
 		{
-			const google::protobuf::FieldDescriptor *field;
+			const google::protobuf::FieldDescriptor *field = nullptr;
 			// string and bytes
 			std::optional<std::size_t> maxBytes;
+			// Numbers
+			std::optional<double> min;
+			std::optional<double> max;
+			std::optional<double> below;
+
+			bool Keeps(double number) const;
 		};
 
 		// Fills the table of `type` and of the types inside it. True when

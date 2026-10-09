@@ -4,7 +4,9 @@
 
 #include <doctest/doctest.h>
 
+#include <cmath>
 #include <cstdint>
+#include <limits>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -37,6 +39,23 @@ namespace
 		CHECK(result.field == field);
 	}
 
+	// Checks both ends of [0, 360) on the yaw of the packet `packetIn` puts
+	// in an envelope.
+	template <typename PacketIn>
+	void CheckYaw(PacketIn packetIn, std::string_view field)
+	{
+		const auto withYaw = [&](float yaw)
+		{
+			ClientPacket envelope;
+			packetIn(envelope)->set_yaw(yaw);
+			return envelope;
+		};
+		CheckBound(withYaw(std::nextafter(360.0f, 0.0f)), withYaw(360.0f),
+		           field);
+		CheckBound(withYaw(0.0f),
+		           withYaw(-std::numeric_limits<float>::denorm_min()), field);
+	}
+
 } // namespace
 
 TEST_SUITE("unit")
@@ -57,6 +76,41 @@ TEST_SUITE("unit")
 			    "a");
 			CheckBound(within, past,
 			           "icarus.protocol.client.Credentials.login");
+		}
+		SUBCASE("A password of 16 bytes")
+		{
+			within.mutable_credentials()->set_password(std::string(16, 'p'));
+			past.mutable_credentials()->set_password(std::string(17, 'p'));
+			CheckBound(within, past,
+			           "icarus.protocol.client.Credentials.password");
+		}
+		SUBCASE("A GM command of 128 bytes")
+		{
+			within.mutable_gm_command()->set_text(std::string(128, 'g'));
+			past.mutable_gm_command()->set_text(std::string(129, 'g'));
+			CheckBound(within, past, "icarus.protocol.client.GmCommand.text");
+		}
+		SUBCASE("Move's yaw in [0, 360)")
+		{
+			CheckYaw([](ClientPacket &packet) { return packet.mutable_move(); },
+			         "icarus.protocol.client.Move.yaw");
+		}
+		SUBCASE("Stop's yaw in [0, 360)")
+		{
+			CheckYaw([](ClientPacket &packet) { return packet.mutable_stop(); },
+			         "icarus.protocol.client.Stop.yaw");
+		}
+		SUBCASE("Attack's yaw in [0, 360)")
+		{
+			CheckYaw([](ClientPacket &packet)
+			         { return packet.mutable_attack(); },
+			         "icarus.protocol.client.Attack.yaw");
+		}
+		SUBCASE("A combo step of 7")
+		{
+			within.mutable_attack()->set_step(7);
+			past.mutable_attack()->set_step(8);
+			CheckBound(within, past, "icarus.protocol.client.Attack.step");
 		}
 	}
 }
