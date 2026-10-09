@@ -217,7 +217,7 @@ Why these numbers:
   once every 5 s. The rate rule leaves 11 client ids and 7 server ids free for
   packets a later feature sends that often, such as items dropping in view or
   skill effects.
-- **Blocks of 50, not 100.** From 100 to 2047 there is room for 39 blocks of
+- **Blocks of 50, not 100.** From 100 to 1999 there is room for 38 blocks of
   50 but only 19 of 100. The legacy server's `packet.h` has 75 client and 110
   server headers, plus subheaders, which group into about 30 domains: items,
   shops, trade, chat, party, guild, quests, skills and more. Its largest, the
