@@ -13,7 +13,7 @@ protobuf runtime (v36.2) on abseil 20250512.1.
 
 | Path | What |
 |---|---|
-| `proto/icarus/protocol/` | The schema: `common.proto` (value types both directions share), `client.proto` (client packets), `server.proto` (server packets) |
+| `proto/icarus/protocol/` | The schema: `common.proto` (value types both directions share), `options.proto` (the custom options the packet files use), `client.proto` (client packets), `server.proto` (server packets) |
 | `include/icarus/protocol/Codec.h` | The codec |
 | `src/` | The codec's code |
 | `tests/` | doctest tests, built only when this repo is the top-level project |
@@ -22,10 +22,10 @@ protobuf runtime (v36.2) on abseil 20250512.1.
 
 protoc generates the C++ code at build time into `<build>/generated/`, so
 generated files are never committed. Include them as
-`<icarus/protocol/client.pb.h>` and `<icarus/protocol/server.pb.h>`. The
-build also writes `<icarus/protocol/Version.h>` there (see Schema). `Codec.h`
-includes all three, and the two `.pb.h` files include
-`<icarus/protocol/common.pb.h>`.
+`<icarus/protocol/client.pb.h>`, `<icarus/protocol/server.pb.h>` and
+`<icarus/protocol/options.pb.h>`, which holds the `Phase` enum. The build also
+writes `<icarus/protocol/Version.h>` there (see Schema). `Codec.h` includes
+all four, and the two packet headers include `<icarus/protocol/common.pb.h>`.
 
 ## Build
 
@@ -265,6 +265,49 @@ Retiring an id:
 [lots]: https://protobuf.dev/best-practices/dos-donts/#lots-of-fields
 [steam]: https://github.com/SteamRE/SteamKit/blob/master/Resources/SteamLanguage/emsg.steamd
 
+## Phases
+
+A connection's phase decides which client packets a core accepts. The auth
+core has hello and auth; a channel core has hello, login, select, world entry
+and world. The packet that moves a connection to the next phase is the
+transition, and no packet announces a phase.
+
+`options.proto` declares the `Phase` enum and two options for the fields of
+`ClientPacket`, each given once per phase:
+
+- `accepted_in`: the phases that accept the packet. A core closes the
+  connection with `Disconnect{phase violation}` on a packet its phase doesn't
+  accept.
+- `dropped_in`: the phases that drop the packet without closing, because it
+  can still be in flight from the phase before. None does yet; warp will need
+  it.
+
+```proto
+Ping ping = 103 [
+  (accepted_in) = PHASE_AUTH,
+  (accepted_in) = PHASE_LOGIN,
+  ...
+];
+```
+
+| Phase | Accepts |
+|---|---|
+| hello | `Hello` |
+| auth | `Credentials`, `Ping` |
+| login | `Login`, `Ping` |
+| select | `CharacterSelect`, `Ping` |
+| world entry | `WorldReady`, `Ping` |
+| world | `Move`, `Stop`, `Attack`, `Hit`, `Target`, `Restart`, `GmCommand`, `Ping` |
+
+The table lives in the schema, so the protocol version covers it, and
+`Accepts` (see Codec) answers from it on both sides. The server will gate
+every client packet with it, a client's debug build will assert that it never
+sends a packet out of phase, and the Bot will pick wrong-phase packets from
+it. The tests
+hold the table above and fail when the schema disagrees with it. They also
+require every client packet to be accepted in some phase, `Hello` only in
+hello, and `Ping` in every phase after hello.
+
 ## Codec
 
 `icarus/protocol/Codec.h`, namespace `icarus::protocol`. It keeps no state and
@@ -283,6 +326,12 @@ for a server packet.
   packet appends nothing, is logged through abseil, and returns false.
 - `AppendLengthPrefix(out, length)` appends a length with no check, for tests
   and the Bot that need lengths which disagree with the body.
+- `Accepts(phase, id)` says whether a connection in `phase` accepts the
+  client packet with packet id `id`, from the `accepted_in` options (see
+  Phases). It reads them into a table on its first call. No phase accepts no
+  packet or an unknown id, and the unspecified phase or one the schema doesn't
+  declare accepts nothing. `Decode` never asks it: a core decodes a packet,
+  gates it with `Accepts`, then dispatches it.
 - `PacketName(id)` returns a packet's name, such as `Move`, for either
   envelope's `PacketCase`. No packet and an unknown id give an empty name.
 - `ToText(message)` prints an envelope or a packet on one line of protobuf

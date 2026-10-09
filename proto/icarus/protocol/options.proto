@@ -16,19 +16,20 @@ option features.field_presence = IMPLICIT;
 // ---------------------------------------------------------------------------
 
 // The stage a client's connection to a core is in. It decides which client
-// packets the core accepts. The packet that moves a connection to the next
-// phase is the transition: no packet announces a phase.
+// packets the core accepts. The client packet that moves a connection to the
+// next phase is the transition, and no packet announces a phase.
 enum Phase {
   PHASE_UNSPECIFIED = 0;
-  // A new connection to either core, until the core has the client's Hello.
+  // A new connection to either core, until the client's Hello.
   PHASE_HELLO = 1;
-  // On the auth core, after Welcome.
+  // On the auth core, after Hello.
   PHASE_AUTH = 2;
-  // On a channel core, after Welcome.
+  // On a channel core, after Hello.
   PHASE_LOGIN = 3;
-  // On a channel core, after Login's character list.
+  // After Login, which the core answers with the character list.
   PHASE_SELECT = 4;
-  // After EnterWorld, while the client loads the game map.
+  // After CharacterSelect, while the client loads the game map EnterWorld
+  // named.
   PHASE_WORLD_ENTRY = 5;
   // After WorldReady, with the player character in the game map, alive or
   // dead.
