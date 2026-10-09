@@ -33,7 +33,8 @@ namespace icarus::protocol
 			const google::protobuf::FieldDescriptor *field = nullptr;
 			// string and bytes
 			std::optional<std::size_t> maxBytes;
-			// Numbers
+			// Numbers. Floats and doubles are finite with no option.
+			bool finite = false;
 			std::optional<double> min;
 			std::optional<double> max;
 			std::optional<double> below;

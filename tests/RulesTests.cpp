@@ -1,0 +1,57 @@
+#include "Rules.h"
+
+#include <icarus/protocol/test/values.pb.h>
+
+#include <doctest/doctest.h>
+
+#include <limits>
+#include <string>
+
+// The rules Decode holds client packets to, on the tests' own schema: kinds
+// of field that no slice client packet has.
+namespace
+{
+
+	using icarus::protocol::Rules;
+	using icarus::protocol::test::Values;
+
+	// Every field keeps its rules.
+	Values Kept()
+	{
+		Values values;
+		values.set_speed(1.5f);
+		values.set_colour(icarus::protocol::test::COLOUR_RED);
+		return values;
+	}
+
+	std::string BrokenIn(const Values &values)
+	{
+		static const Rules rules(Values::descriptor());
+		const google::protobuf::FieldDescriptor *broken = rules.Broken(values);
+		return broken == nullptr ? "" : std::string(broken->full_name());
+	}
+
+} // namespace
+
+TEST_SUITE("unit")
+{
+	TEST_CASE("A float that isn't finite breaks a rule with no bound declared")
+	{
+		Values values = Kept();
+		CHECK(BrokenIn(values) == "");
+
+		SUBCASE("NaN")
+		{
+			values.set_speed(std::numeric_limits<float>::quiet_NaN());
+		}
+		SUBCASE("Infinite")
+		{
+			values.set_speed(std::numeric_limits<float>::infinity());
+		}
+		SUBCASE("Minus infinite")
+		{
+			values.set_speed(-std::numeric_limits<float>::infinity());
+		}
+		CHECK(BrokenIn(values) == "icarus.protocol.test.Values.speed");
+	}
+}

@@ -2,6 +2,7 @@
 
 #include <icarus/protocol/options.pb.h>
 
+#include <cmath>
 #include <string>
 
 namespace icarus::protocol
@@ -79,8 +80,8 @@ namespace icarus::protocol
 
 	bool Rules::Rule::Keeps(double number) const
 	{
-		return (!min || number >= *min) && (!max || number <= *max) &&
-		       (!below || number < *below);
+		return (!finite || std::isfinite(number)) && (!min || number >= *min) &&
+		       (!max || number <= *max) && (!below || number < *below);
 	}
 
 	bool Rules::Add(const Descriptor *type,
@@ -111,6 +112,9 @@ namespace icarus::protocol
 			}
 			if (IsNumber(*field))
 			{
+				rule.finite =
+				    field->cpp_type() == FieldDescriptor::CPPTYPE_FLOAT ||
+				    field->cpp_type() == FieldDescriptor::CPPTYPE_DOUBLE;
 				if (bounds.has_min())
 				{
 					rule.min = bounds.min();
@@ -126,7 +130,8 @@ namespace icarus::protocol
 			}
 			const bool inside = field->message_type() != nullptr &&
 			                    Add(field->message_type(), filling);
-			if (inside || rule.maxBytes || rule.min || rule.max || rule.below)
+			if (inside || rule.maxBytes || rule.finite || rule.min ||
+			    rule.max || rule.below)
 			{
 				rules.push_back(rule);
 			}

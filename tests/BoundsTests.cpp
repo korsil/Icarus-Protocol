@@ -26,17 +26,22 @@ namespace
 		return icarus::protocol::Decode(bytes.data(), bytes.size(), decoded);
 	}
 
+	void CheckOutOfBounds(const ClientPacket &packet, std::string_view field)
+	{
+		const DecodeResult result = Decoded(packet);
+		CHECK(result.status == DecodeStatus::Malformed);
+		CHECK(result.reason == MalformedReason::OutOfBounds);
+		CHECK(result.size == 0);
+		CHECK(result.field == field);
+	}
+
 	// `within` decodes, and `past`, the same packet with `field` one step
 	// past its bound, is out of bounds, naming `field`.
 	void CheckBound(const ClientPacket &within, const ClientPacket &past,
 	                std::string_view field)
 	{
 		CHECK(Decoded(within).status == DecodeStatus::Complete);
-		const DecodeResult result = Decoded(past);
-		CHECK(result.status == DecodeStatus::Malformed);
-		CHECK(result.reason == MalformedReason::OutOfBounds);
-		CHECK(result.size == 0);
-		CHECK(result.field == field);
+		CheckOutOfBounds(past, field);
 	}
 
 	// Checks both ends of [0, 360) on the yaw of the packet `packetIn` puts
@@ -112,5 +117,26 @@ TEST_SUITE("unit")
 			past.mutable_attack()->set_step(8);
 			CheckBound(within, past, "icarus.protocol.client.Attack.step");
 		}
+	}
+
+	TEST_CASE("A yaw that isn't finite is out of bounds")
+	{
+		ClientPacket packet;
+		SUBCASE("NaN")
+		{
+			packet.mutable_stop()->set_yaw(
+			    std::numeric_limits<float>::quiet_NaN());
+		}
+		SUBCASE("Infinite")
+		{
+			packet.mutable_stop()->set_yaw(
+			    std::numeric_limits<float>::infinity());
+		}
+		SUBCASE("Minus infinite")
+		{
+			packet.mutable_stop()->set_yaw(
+			    -std::numeric_limits<float>::infinity());
+		}
+		CheckOutOfBounds(packet, "icarus.protocol.client.Stop.yaw");
 	}
 }
