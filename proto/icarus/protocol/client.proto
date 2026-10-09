@@ -17,18 +17,22 @@ option features.field_presence = IMPLICIT;
 // common.proto; ids 1-15 are only for packets sent about once a second or
 // more. An id is never reused once merged: a retired packet's id and field
 // name go into `reserved` here.
+//
+// Each packet lists the phases that accept it, as accepted_in options (see
+// options.proto). A core closes the connection on a packet that its phase
+// doesn't accept.
 message ClientPacket {
   oneof packet {
     // 1-15: the most frequent packets.
-    Move move = 1;
-    Stop stop = 2;
-    Attack attack = 3;
-    Hit hit = 4;
+    Move move = 1 [(accepted_in) = PHASE_WORLD];
+    Stop stop = 2 [(accepted_in) = PHASE_WORLD];
+    Attack attack = 3 [(accepted_in) = PHASE_WORLD];
+    Hit hit = 4 [(accepted_in) = PHASE_WORLD];
 
     // 100-149: session.
     Hello hello = 100 [(accepted_in) = PHASE_HELLO];
-    Credentials credentials = 101;
-    Login login = 102;
+    Credentials credentials = 101 [(accepted_in) = PHASE_AUTH];
+    Login login = 102 [(accepted_in) = PHASE_LOGIN];
     Ping ping = 103 [
       (accepted_in) = PHASE_AUTH,
       (accepted_in) = PHASE_LOGIN,
@@ -38,17 +42,17 @@ message ClientPacket {
     ];
 
     // 150-199: character select.
-    CharacterSelect character_select = 150;
+    CharacterSelect character_select = 150 [(accepted_in) = PHASE_SELECT];
 
     // 200-249: world.
-    WorldReady world_ready = 200;
+    WorldReady world_ready = 200 [(accepted_in) = PHASE_WORLD_ENTRY];
 
     // 250-299: combat.
-    Target target = 250;
-    Restart restart = 251;
+    Target target = 250 [(accepted_in) = PHASE_WORLD];
+    Restart restart = 251 [(accepted_in) = PHASE_WORLD];
 
     // 300-349: GM.
-    GmCommand gm_command = 300;
+    GmCommand gm_command = 300 [(accepted_in) = PHASE_WORLD];
   }
 }
 
