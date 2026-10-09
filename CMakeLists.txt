@@ -66,6 +66,7 @@ set(_schema_dir "${CMAKE_CURRENT_SOURCE_DIR}/proto")
 set(_generated_dir "${CMAKE_CURRENT_BINARY_DIR}/generated")
 set(_schema
 	icarus/protocol/common.proto
+	icarus/protocol/options.proto
 	icarus/protocol/client.proto
 	icarus/protocol/server.proto)
 set(_schema_files "")
@@ -100,6 +101,7 @@ list(APPEND _generated "${_version_header}")
 add_library(IcarusProtocol STATIC
 	include/icarus/protocol/Codec.h
 	src/Codec.cpp
+	src/PhaseGate.cpp
 	src/Trace.cpp
 	${_generated})
 add_library(Icarus::Protocol ALIAS IcarusProtocol)

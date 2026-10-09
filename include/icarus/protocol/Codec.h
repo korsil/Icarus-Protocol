@@ -2,6 +2,7 @@
 
 #include <icarus/protocol/Version.h>
 #include <icarus/protocol/client.pb.h>
+#include <icarus/protocol/options.pb.h>
 #include <icarus/protocol/server.pb.h>
 
 #include <cstddef>
@@ -66,6 +67,12 @@ namespace icarus::protocol
 
 	// Appends `length` as a varint, with no check against the caps.
 	void AppendLengthPrefix(std::string &out, std::uint64_t length);
+
+	// Whether a connection in `phase` accepts the client packet with packet id
+	// `id`, by the accepted_in options in the schema. False for no packet, an
+	// id the schema doesn't know and the unspecified phase. Decode never asks:
+	// a core gates each decoded packet with this before it dispatches.
+	bool Accepts(Phase phase, client::ClientPacket::PacketCase id);
 
 	// The name of the packet with packet id `id`, such as "Move", for logs and
 	// packet traces. Empty for no packet and for an id the schema doesn't

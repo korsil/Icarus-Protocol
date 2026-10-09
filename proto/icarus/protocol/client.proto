@@ -6,6 +6,7 @@ edition = "2024";
 package icarus.protocol.client;
 
 import "icarus/protocol/common.proto";
+import "icarus/protocol/options.proto";
 
 // A zero costs no bytes on the wire. A field that must tell "absent" from 0
 // sets EXPLICIT.
@@ -25,7 +26,7 @@ message ClientPacket {
     Hit hit = 4;
 
     // 100-149: session.
-    Hello hello = 100;
+    Hello hello = 100 [(accepted_in) = PHASE_HELLO];
     Credentials credentials = 101;
     Login login = 102;
     Ping ping = 103;
