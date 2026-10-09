@@ -1,0 +1,51 @@
+#pragma once
+
+#include <google/protobuf/descriptor.h>
+#include <google/protobuf/message.h>
+
+#include <cstddef>
+#include <optional>
+#include <set>
+#include <unordered_map>
+#include <vector>
+
+namespace icarus::protocol
+{
+
+	// The rules the codec holds packets to, read from the schema once: one
+	// table for each message type under a root type, listing the fields to
+	// check. A type with nothing to check has an empty table, so a walk skips
+	// it.
+	class Rules
+	{
+	  public:
+		explicit Rules(const google::protobuf::Descriptor *root);
+
+		// The first field of `message`, or of a message inside it, that
+		// breaks a rule. Null when every field keeps them, and for a type
+		// outside the root.
+		const google::protobuf::FieldDescriptor *
+		Broken(const google::protobuf::Message &message) const;
+
+	  private:
+		struct Rule
+		{
+			const google::protobuf::FieldDescriptor *field;
+			// string and bytes
+			std::optional<std::size_t> maxBytes;
+		};
+
+		// Fills the table of `type` and of the types inside it. True when
+		// `type` has something to check.
+		bool Add(const google::protobuf::Descriptor *type,
+		         std::set<const google::protobuf::Descriptor *> &filling);
+		const google::protobuf::FieldDescriptor *
+		Broken(const Rule &rule, const google::protobuf::Message &message,
+		       int index) const;
+
+		std::unordered_map<const google::protobuf::Descriptor *,
+		                   std::vector<Rule>>
+		    tables_;
+	};
+
+} // namespace icarus::protocol

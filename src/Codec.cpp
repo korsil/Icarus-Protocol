@@ -1,3 +1,5 @@
+#include "Rules.h"
+
 #include <icarus/protocol/Codec.h>
 
 #include <absl/log/log.h>
@@ -7,6 +9,22 @@ namespace icarus::protocol
 
 	namespace
 	{
+
+		// Built on the first Decode, once the schema's custom options are
+		// registered.
+		const Rules &ClientBounds()
+		{
+			static const Rules rules(client::ClientPacket::descriptor());
+			return rules;
+		}
+
+		// Generated descriptors live as long as the program.
+		std::string_view
+		FullName(const google::protobuf::FieldDescriptor &field)
+		{
+			const auto name = field.full_name();
+			return { name.data(), name.size() };
+		}
 
 		template <typename Packet>
 		bool EncodeEnvelope(const Packet &packet, std::string_view direction,
@@ -103,7 +121,19 @@ namespace icarus::protocol
 	DecodeResult Decode(const std::uint8_t *data, std::size_t size,
 	                    client::ClientPacket &out)
 	{
-		return DecodeEnvelope(data, size, kClientPacketCap, out);
+		const DecodeResult result =
+		    DecodeEnvelope(data, size, kClientPacketCap, out);
+		if (result.status != DecodeStatus::Complete)
+		{
+			return result;
+		}
+		if (const auto *field = ClientBounds().Broken(out))
+		{
+			DecodeResult outOfBounds = Malformed(MalformedReason::OutOfBounds);
+			outOfBounds.field = FullName(*field);
+			return outOfBounds;
+		}
+		return result;
 	}
 
 	DecodeResult Decode(const std::uint8_t *data, std::size_t size,

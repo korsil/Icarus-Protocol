@@ -6,6 +6,7 @@ edition = "2024";
 package icarus.protocol.client;
 
 import "icarus/protocol/common.proto";
+import "icarus/protocol/options.proto";
 
 // A zero costs no bytes on the wire. A field that must tell "absent" from 0
 // sets EXPLICIT.
@@ -54,7 +55,7 @@ message Hello {
 
 // Logs in to the auth core, which answers AuthOk or Disconnect.
 message Credentials {
-  string login = 1;
+  string login = 1 [(icarus.protocol.bounds).max_bytes = 30];
   // Travels in plaintext until the connection is encrypted.
   string password = 2 [debug_redact = true];
 }

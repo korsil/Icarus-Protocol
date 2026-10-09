@@ -1,0 +1,50 @@
+// Custom options for the packet files, and the types they take. Protobuf
+// leaves extension numbers 50000-99999 to an organization's own options.
+edition = "2024";
+
+package icarus.protocol;
+
+import "google/protobuf/descriptor.proto";
+
+// A zero costs no bytes on the wire. A field that must tell "absent" from 0
+// sets EXPLICIT.
+option features.field_presence = IMPLICIT;
+
+// ---------------------------------------------------------------------------
+// Bounds: the limits Decode holds each client packet field to. Extension
+// numbers 50000-50099.
+// ---------------------------------------------------------------------------
+
+// The bounds of one field of a client packet, or of a message inside one.
+// Decode refuses a client packet with a field past its bounds, so no handler
+// sees it. Every string, bytes and repeated field of a client packet declares
+// its maximum, and a test fails on one that doesn't. Server packets have no
+// bounds but the cap.
+//
+// Decode also refuses, with no option, a float that isn't finite and an enum
+// value that is 0 or that the schema doesn't know.
+// Each bound has explicit presence, so one left out is unset rather than 0.
+message Bounds {
+  // string and bytes: the most bytes. A string's limit counts UTF-8 bytes,
+  // not letters.
+  uint32 max_bytes = 1 [features.field_presence = EXPLICIT];
+  // repeated: the most elements.
+  uint32 max_count = 2 [features.field_presence = EXPLICIT];
+
+  // Numbers, and each element of a repeated number. Only for ranges that
+  // never change, such as an angle's: a limit that game rules or game data
+  // set, such as the highest level, stays with the handlers. A double holds
+  // every 32-bit integer and every float exactly.
+  //
+  // The lowest value allowed.
+  double min = 3 [features.field_presence = EXPLICIT];
+  // The highest value allowed.
+  double max = 4 [features.field_presence = EXPLICIT];
+  // Every value is lower than this, as a yaw is lower than 360.
+  double below = 5 [features.field_presence = EXPLICIT];
+}
+
+extend google.protobuf.FieldOptions {
+  // `string login = 1 [(icarus.protocol.bounds).max_bytes = 30];`
+  Bounds bounds = 50000;
+}
