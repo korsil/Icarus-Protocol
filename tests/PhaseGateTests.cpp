@@ -108,6 +108,18 @@ TEST_SUITE("unit")
 		}
 	}
 
+	TEST_CASE("No phase drops a packet in the slice")
+	{
+		// dropped_in is for packets still in flight from the phase before,
+		// which warp brings.
+		for (const auto *packet : Packets::PacketsOf<ClientPacket>())
+		{
+			CAPTURE(PacketName(IdOf(packet)));
+			CHECK(packet->options().ExtensionSize(
+			          icarus::protocol::dropped_in) == 0);
+		}
+	}
+
 	TEST_CASE("No phase accepts no packet or an unknown packet id")
 	{
 		for (const Phase phase : Phases())
