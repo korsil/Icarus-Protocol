@@ -124,6 +124,6 @@ message Restart {}
 // A GM command as the core's command interpreter reads it, such as
 // "group 101".
 message GmCommand {
-  // The size of the buffer the server's interpret_command copies it into.
+  // The command word buffer in the server's interpret_command.
   string text = 1 [(icarus.protocol.bounds).max_bytes = 128];
 }

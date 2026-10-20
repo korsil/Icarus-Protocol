@@ -209,7 +209,7 @@ float yaw = 2 [(icarus.protocol.bounds) = { min: 0 below: 360 }];
 |---|---|---|
 | `Credentials.login` | 30 bytes | the server's `LOGIN_MAX_LEN` |
 | `Credentials.password` | 16 bytes | the server's `PASSWD_MAX_LEN` |
-| `GmCommand.text` | 128 bytes | the buffer the server's `interpret_command` copies it into |
+| `GmCommand.text` | 128 bytes | the command word buffer in the server's `interpret_command` |
 | `yaw` in `Move`, `Stop` and `Attack` | [0, 360) | degrees |
 | `Attack.step` | at most 7 | the server's eight combo attack motions, counted from 0 |
 
