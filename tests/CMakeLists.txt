@@ -40,7 +40,10 @@ target_compile_definitions(IcarusProtocol.Tests PRIVATE
 	"ICARUS_PROTOCOL_CMAKE=\"${CMAKE_COMMAND}\""
 	"ICARUS_PROTOCOL_SCHEMA_DIR=\"${_schema_dir}\""
 	"ICARUS_PROTOCOL_SCHEMA=\"${_schema_arguments}\""
-	"ICARUS_PROTOCOL_SCRATCH=\"${CMAKE_CURRENT_BINARY_DIR}/scratch/$<CONFIG>\"")
+	"ICARUS_PROTOCOL_SCRATCH=\"${CMAKE_CURRENT_BINARY_DIR}/scratch/$<CONFIG>\""
+	# The fuzz corpus test reads the committed seeds and, with
+	# ICARUS_PROTOCOL_UPDATE_CORPUS set, rewrites them.
+	"ICARUS_PROTOCOL_CORPUS=\"${PROJECT_SOURCE_DIR}/fuzz/corpus\"")
 icarus_protocol_warnings(IcarusProtocol.Tests)
 
 if(ICARUS_PROTOCOL_ASAN_RUNTIME_DIR)
