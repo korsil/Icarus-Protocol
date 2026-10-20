@@ -352,10 +352,9 @@ The table lives in the schema, so the protocol version covers it, and
 `Accepts` (see Codec) answers from it on both sides. The server will gate
 every client packet with it, a client's debug build will assert that it never
 sends a packet out of phase, and the Bot will pick wrong-phase packets from
-it. The tests
-hold the table above and fail when the schema disagrees with it. They also
-require every client packet to be accepted in some phase, `Hello` only in
-hello, and `Ping` in every phase after hello.
+it. The tests hold the table above and fail when the schema disagrees with it.
+They also require every client packet to be accepted in some phase, `Hello`
+only in hello, and `Ping` in every phase after hello.
 
 ## Codec
 
