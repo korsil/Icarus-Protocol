@@ -1,12 +1,47 @@
+#include "Rules.h"
+
 #include <icarus/protocol/Codec.h>
 
 #include <absl/log/log.h>
+#include <absl/strings/str_cat.h>
 
 namespace icarus::protocol
 {
 
 	namespace
 	{
+
+		// Each table is built on first use, once the schema's custom options
+		// are registered.
+		const Rules &ClientBounds()
+		{
+			static const Rules rules(client::ClientPacket::descriptor(),
+			                         Rules::Kind::Bounds);
+			return rules;
+		}
+
+		template <typename Envelope> const Rules &TextIn()
+		{
+			static const Rules rules(Envelope::descriptor(), Rules::Kind::Text);
+			return rules;
+		}
+
+		// Generated descriptors live as long as the program.
+		std::string_view
+		FullName(const google::protobuf::FieldDescriptor &field)
+		{
+			const auto name = field.full_name();
+			return { name.data(), name.size() };
+		}
+
+		// "client packet Hello (id 100)", for log lines.
+		template <typename Packet>
+		std::string Named(const Packet &packet, std::string_view direction)
+		{
+			return absl::StrCat(direction, " packet ",
+			                    PacketName(packet.packet_case()), " (id ",
+			                    static_cast<int>(packet.packet_case()), ")");
+		}
 
 		template <typename Packet>
 		bool EncodeEnvelope(const Packet &packet, std::string_view direction,
@@ -15,10 +50,17 @@ namespace icarus::protocol
 			const std::size_t length = packet.ByteSizeLong();
 			if (length > cap)
 			{
-				ABSL_LOG(ERROR) << "Not encoding " << direction << " packet "
-				                << PacketName(packet.packet_case()) << " (id "
-				                << packet.packet_case() << "): " << length
-				                << " bytes, over the cap of " << cap;
+				ABSL_LOG(ERROR)
+				    << "Not encoding " << Named(packet, direction) << ": "
+				    << length << " bytes, over the cap of " << cap;
+				return false;
+			}
+			// Serializing would only log invalid UTF-8, and send it.
+			if (const auto *field = TextIn<Packet>().Broken(packet))
+			{
+				ABSL_LOG(ERROR)
+				    << "Not encoding " << Named(packet, direction) << ": "
+				    << FullName(*field) << " isn't valid UTF-8";
 				return false;
 			}
 			AppendLengthPrefix(out, length);
@@ -103,7 +145,19 @@ namespace icarus::protocol
 	DecodeResult Decode(const std::uint8_t *data, std::size_t size,
 	                    client::ClientPacket &out)
 	{
-		return DecodeEnvelope(data, size, kClientPacketCap, out);
+		const DecodeResult result =
+		    DecodeEnvelope(data, size, kClientPacketCap, out);
+		if (result.status != DecodeStatus::Complete)
+		{
+			return result;
+		}
+		if (const auto *field = ClientBounds().Broken(out))
+		{
+			DecodeResult outOfBounds = Malformed(MalformedReason::OutOfBounds);
+			outOfBounds.field = FullName(*field);
+			return outOfBounds;
+		}
+		return result;
 	}
 
 	DecodeResult Decode(const std::uint8_t *data, std::size_t size,

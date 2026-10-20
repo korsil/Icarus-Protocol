@@ -6,6 +6,7 @@ edition = "2024";
 package icarus.protocol.client;
 
 import "icarus/protocol/common.proto";
+import "icarus/protocol/options.proto";
 
 // A zero costs no bytes on the wire. A field that must tell "absent" from 0
 // sets EXPLICIT.
@@ -54,9 +55,14 @@ message Hello {
 
 // Logs in to the auth core, which answers AuthOk or Disconnect.
 message Credentials {
-  string login = 1;
-  // Travels in plaintext until the connection is encrypted.
-  string password = 2 [debug_redact = true];
+  // The server's LOGIN_MAX_LEN.
+  string login = 1 [(icarus.protocol.bounds).max_bytes = 30];
+  // Travels in plaintext until the connection is encrypted. The server's
+  // PASSWD_MAX_LEN.
+  string password = 2 [
+    debug_redact = true,
+    (icarus.protocol.bounds).max_bytes = 16
+  ];
 }
 
 // Logs in to a channel core with the key from AuthOk. The core answers with
@@ -84,20 +90,21 @@ message Ping {
 // The player character heads for `destination`.
 message Move {
   icarus.protocol.Position destination = 1;
-  float yaw = 2;
+  float yaw = 2 [(icarus.protocol.bounds) = { min: 0 below: 360 }];
 }
 
 message Stop {
   icarus.protocol.Position position = 1;
-  float yaw = 2;
+  float yaw = 2 [(icarus.protocol.bounds) = { min: 0 below: 360 }];
 }
 
 // The player character starts one attack at `position`.
 message Attack {
   icarus.protocol.Position position = 1;
-  float yaw = 2;
-  // The attack's step in its combo.
-  uint32 step = 3;
+  float yaw = 2 [(icarus.protocol.bounds) = { min: 0 below: 360 }];
+  // The attack's step in its combo, from 0. The server has eight combo
+  // attack motions, MOTION_COMBO_ATTACK_1 to MOTION_COMBO_ATTACK_8.
+  uint32 step = 3 [(icarus.protocol.bounds).max = 7];
 }
 
 // The current attack lands on a character.
@@ -117,5 +124,6 @@ message Restart {}
 // A GM command as the core's command interpreter reads it, such as
 // "group 101".
 message GmCommand {
-  string text = 1;
+  // The size of the buffer the server's interpret_command copies it into.
+  string text = 1 [(icarus.protocol.bounds).max_bytes = 128];
 }

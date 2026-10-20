@@ -1,6 +1,7 @@
 #include "Packets.h"
 
 #include <icarus/protocol/Codec.h>
+#include <icarus/protocol/options.pb.h>
 
 #include <doctest/doctest.h>
 
@@ -64,6 +65,18 @@ namespace
 		       text.substr(text.size() - end.size()) == end;
 	}
 
+	const icarus::protocol::Bounds &
+	BoundsOf(const google::protobuf::FieldDescriptor &field)
+	{
+		return field.options().GetExtension(icarus::protocol::bounds);
+	}
+
+	bool HoldsBytes(const google::protobuf::FieldDescriptor &field)
+	{
+		return field.type() == google::protobuf::FieldDescriptor::TYPE_STRING ||
+		       field.type() == google::protobuf::FieldDescriptor::TYPE_BYTES;
+	}
+
 } // namespace
 
 TEST_SUITE("unit")
@@ -120,6 +133,61 @@ TEST_SUITE("unit")
 			    type->FindValueByNumber(0);
 			REQUIRE(zero != nullptr);
 			CHECK(EndsWith(zero->name(), "_UNSPECIFIED"));
+		}
+	}
+
+	// A new client field of one of these kinds fails here until it declares
+	// how big it may get.
+	TEST_CASE("Every client string, bytes and repeated field declares a "
+	          "maximum")
+	{
+		for (const auto *field :
+		     Packets::FieldsUnder(ClientPacket::descriptor()))
+		{
+			CAPTURE(field->full_name());
+			if (HoldsBytes(*field))
+			{
+				CHECK(BoundsOf(*field).has_max_bytes());
+			}
+			if (field->is_repeated())
+			{
+				CHECK(BoundsOf(*field).has_max_count());
+			}
+		}
+	}
+
+	// Decode reads only the bounds that fit a client field's type, so any
+	// other would hold nothing back.
+	TEST_CASE("Bounds go only on the client fields they can limit")
+	{
+		using google::protobuf::FieldDescriptor;
+		for (const auto *field :
+		     Packets::FieldsUnder(ClientPacket::descriptor()))
+		{
+			CAPTURE(field->full_name());
+			const icarus::protocol::Bounds &bounds = BoundsOf(*field);
+			if (bounds.has_max_bytes())
+			{
+				CHECK(HoldsBytes(*field));
+			}
+			if (bounds.has_max_count())
+			{
+				CHECK(field->is_repeated());
+			}
+			if (bounds.has_min() || bounds.has_max() || bounds.has_below())
+			{
+				CHECK(field->message_type() == nullptr);
+				CHECK(field->enum_type() == nullptr);
+				CHECK_FALSE(HoldsBytes(*field));
+				CHECK(field->cpp_type() != FieldDescriptor::CPPTYPE_BOOL);
+			}
+		}
+		for (const auto *field :
+		     Packets::FieldsUnder(ServerPacket::descriptor()))
+		{
+			CAPTURE(field->full_name());
+			CHECK_FALSE(
+			    field->options().HasExtension(icarus::protocol::bounds));
 		}
 	}
 }

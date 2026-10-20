@@ -34,12 +34,16 @@ namespace icarus::protocol
 		OverCap,
 		// The length's varint is longer than it needs to be.
 		BadLength,
-		// The envelope doesn't parse.
+		// The envelope doesn't parse, or a string in it isn't valid UTF-8.
 		ParseFailure,
 		// The envelope holds no packet.
 		NoPacket,
 		// The envelope holds a packet id this schema doesn't know.
-		UnknownId
+		UnknownId,
+		// A field of a client packet is past its bounds (options.proto): over
+		// its maximum or under its minimum, a float that isn't finite, or an
+		// enum value that is 0 or that the schema doesn't know.
+		OutOfBounds
 	};
 
 	struct DecodeResult
@@ -49,18 +53,23 @@ namespace icarus::protocol
 		// NeedMore: the whole packet's size once the length is read, else 0.
 		std::size_t size;
 		MalformedReason reason;
+		// OutOfBounds: the field's full name, such as
+		// "icarus.protocol.client.Credentials.login". Empty otherwise.
+		std::string_view field = {};
 	};
 
 	// Decodes the packet at the start of `data` into `out`, which may live on
 	// an Arena. Over-cap lengths are refused as soon as the length is read:
-	// after at most 2 bytes for a client packet and 3 for a server packet.
+	// after at most 2 bytes for a client packet and 3 for a server packet. A
+	// client packet must also keep its fields' bounds.
 	DecodeResult Decode(const std::uint8_t *data, std::size_t size,
 	                    client::ClientPacket &out);
 	DecodeResult Decode(const std::uint8_t *data, std::size_t size,
 	                    server::ServerPacket &out);
 
-	// Appends the packet's length and envelope to `out`. An over-cap packet
-	// appends nothing, is logged, and returns false.
+	// Appends the packet's length and envelope to `out`. An over-cap packet,
+	// or one with a string that isn't valid UTF-8, appends nothing, is logged,
+	// and returns false.
 	bool Encode(const client::ClientPacket &packet, std::string &out);
 	bool Encode(const server::ServerPacket &packet, std::string &out);
 

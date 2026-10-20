@@ -4,7 +4,29 @@
 
 file(GLOB _sources CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/*.cpp"
 	"${CMAKE_CURRENT_SOURCE_DIR}/*.h")
-add_executable(IcarusProtocol.Tests ${_sources})
+
+# The tests' own schema, for the kinds of field no slice client packet has.
+set(_test_schema icarus/protocol/test/values.proto)
+set(_test_generated_dir "${CMAKE_CURRENT_BINARY_DIR}/generated")
+set(_test_generated
+	"${_test_generated_dir}/icarus/protocol/test/values.pb.h"
+	"${_test_generated_dir}/icarus/protocol/test/values.pb.cc")
+add_custom_command(
+	OUTPUT ${_test_generated}
+	COMMAND "${CMAKE_COMMAND}" -E make_directory "${_test_generated_dir}"
+	COMMAND protobuf::protoc -I "${_schema_dir}" -I "${CMAKE_CURRENT_SOURCE_DIR}/proto"
+		"--cpp_out=${_test_generated_dir}" ${_test_schema}
+	DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/proto/${_test_schema}" ${_schema_files}
+		"$<TARGET_FILE:protobuf::protoc>"
+	COMMENT "Generating the C++ code for the tests' schema"
+	VERBATIM)
+set_source_files_properties(${_test_generated} PROPERTIES
+	COMPILE_OPTIONS "$<$<CXX_COMPILER_ID:Clang,GNU>:-Wno-invalid-offsetof>")
+
+add_executable(IcarusProtocol.Tests ${_sources} ${_test_generated})
+# The rules tests reach the codec's Rules, in src/, for the tests' schema.
+target_include_directories(IcarusProtocol.Tests PRIVATE
+	"${_test_generated_dir}" "${PROJECT_SOURCE_DIR}/src")
 target_link_libraries(IcarusProtocol.Tests PRIVATE
 	Icarus::Protocol doctest::doctest absl::log_sink absl::log_sink_registry)
 # The standard headers rather than doctest's own declarations of std, so a
