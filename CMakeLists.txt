@@ -21,6 +21,15 @@ if(PROJECT_IS_TOP_LEVEL)
 	if("Asan" IN_LIST CMAKE_CONFIGURATION_TYPES)
 		include(cmake/Asan.cmake)
 	endif()
+	# The fuzz tree instruments every target, so this comes before the
+	# dependencies, which then take the same flags.
+	option(ICARUS_PROTOCOL_FUZZ
+		"Build the libFuzzer targets, with every target instrumented (the fuzz preset)"
+		OFF)
+	if(ICARUS_PROTOCOL_FUZZ)
+		include(cmake/Fuzz.cmake)
+	endif()
+	include(cmake/AsanRuntime.cmake)
 endif()
 
 # One source cache per user, shared with ReIcarus and the server, so a pin
@@ -126,4 +135,5 @@ if(PROJECT_IS_TOP_LEVEL)
 	include(cmake/deps/doctest.cmake)
 	enable_testing()
 	add_subdirectory(tests)
+	add_subdirectory(fuzz)
 endif()

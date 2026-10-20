@@ -17,6 +17,7 @@ protobuf runtime (v36.2) on abseil 20250512.1.
 | `include/icarus/protocol/Codec.h` | The codec |
 | `src/` | The codec's code |
 | `tests/` | doctest tests, built only when this repo is the top-level project. `tests/proto/` holds a schema of the tests' own, for kinds of field no slice client packet has |
+| `fuzz/` | The libFuzzer targets, one per `Decode` overload, and the corpus replay that runs their harness without libFuzzer. `fuzz/corpus/` holds the committed corpus |
 | `cmake/deps/` | One file per dependency, each pinned to a commit |
 | `CMakePresets.json` | The presets and the `check` workflow |
 
@@ -37,6 +38,7 @@ developer shell (x64), where `VCINSTALLDIR` is set.
 | `ninja` (configure, build, test) | Ninja Multi-Config in `build/ninja`, with the configurations Debug, Release and Asan. The build and test presets use Debug |
 | `asan` (build, test) | The Asan configuration of the `ninja` tree: Release with AddressSanitizer on every target, protobuf and abseil included |
 | `vs2026` (configure, build) | A Visual Studio 2026 solution in `build/vs2026`, ClangCL toolset, Debug and Release |
+| `fuzz` (configure, build) | Ninja Multi-Config in `build/fuzz`, Release only, with the two libFuzzer targets and every target instrumented for libFuzzer and AddressSanitizer on the static CRT |
 
 ```
 cmake --preset ninja
@@ -67,7 +69,56 @@ download.
 
 Each doctest test case is one CTest test, labelled with its doctest test
 suite. Every case belongs to the suite `unit`, and the build fails on a case
-outside it.
+outside it. `IcarusProtocol.Replay: the fuzz corpus replays` rides along in
+both legs, running every committed fuzz input through the same harness the
+libFuzzer targets run (see Fuzzing).
+
+## Fuzzing
+
+Both `Decode` overloads are fuzzed. The `fuzz` preset configures a tree in
+`build/fuzz` that instruments every target for libFuzzer and
+AddressSanitizer, protobuf and abseil included, on the static CRT:
+
+```
+cmake --preset fuzz
+cmake --build --preset fuzz
+```
+
+`IcarusProtocol.FuzzClientDecode` decodes a client packet and, when the
+decode completes, gates it with `Accepts` in every phase and prints it with
+`ToText`; `IcarusProtocol.FuzzServerDecode` decodes a server packet. Both
+run the harness in `fuzz/Harness.h`, which `IcarusProtocol.Replay` runs
+too, so a finding replays in `check` once it is in the corpus.
+
+The corpus is committed, one directory per direction under `fuzz/corpus/`.
+Each packet's encoding from the round-trip test seeds it; a unit case fails
+when a seed goes stale, and running it with `ICARUS_PROTOCOL_UPDATE_CORPUS`
+set rewrites the seeds.
+
+A short run of each target, about a minute, belongs in a ticket that touches
+the codec or the schema. libFuzzer writes the inputs it keeps into the
+corpus directory it is given, so give it a copy of the committed one, with
+`-artifact_prefix` keeping what it finds out of the source tree:
+
+```
+robocopy fuzz\corpus %TEMP%\icarus-fuzz\corpus /E
+build\fuzz\fuzz\Release\IcarusProtocol.FuzzClientDecode.exe -max_total_time=60 -artifact_prefix=%TEMP%\icarus-fuzz\ %TEMP%\icarus-fuzz\corpus\client
+build\fuzz\fuzz\Release\IcarusProtocol.FuzzServerDecode.exe -max_total_time=60 -artifact_prefix=%TEMP%\icarus-fuzz\ %TEMP%\icarus-fuzz\corpus\server
+```
+
+A long session is the same command with a bigger budget, run on demand. A
+crash lands as `crash-<sha1>` where `-artifact_prefix` puts it: fix what it
+found, then add the input to the committed corpus, renamed after what it
+caught, and merge in what the session discovered:
+
+```
+build\fuzz\fuzz\Release\IcarusProtocol.FuzzClientDecode.exe -merge=1 fuzz\corpus\client %TEMP%\icarus-fuzz\corpus\client
+```
+
+Commit the corpus with the fix. From then on every `check` replays the
+input under ASan, so the crash cannot come back quietly. Structure-aware
+fuzzing with libprotobuf-mutator stays out until its Windows support is
+confirmed.
 
 ## Dependencies
 

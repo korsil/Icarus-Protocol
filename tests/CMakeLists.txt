@@ -40,18 +40,16 @@ target_compile_definitions(IcarusProtocol.Tests PRIVATE
 	"ICARUS_PROTOCOL_CMAKE=\"${CMAKE_COMMAND}\""
 	"ICARUS_PROTOCOL_SCHEMA_DIR=\"${_schema_dir}\""
 	"ICARUS_PROTOCOL_SCHEMA=\"${_schema_arguments}\""
-	"ICARUS_PROTOCOL_SCRATCH=\"${CMAKE_CURRENT_BINARY_DIR}/scratch/$<CONFIG>\"")
+	"ICARUS_PROTOCOL_SCRATCH=\"${CMAKE_CURRENT_BINARY_DIR}/scratch/$<CONFIG>\""
+	# The fuzz corpus test reads the committed seeds and, with
+	# ICARUS_PROTOCOL_UPDATE_CORPUS set, rewrites them.
+	"ICARUS_PROTOCOL_CORPUS=\"${PROJECT_SOURCE_DIR}/fuzz/corpus\"")
 icarus_protocol_warnings(IcarusProtocol.Tests)
 
-if(ICARUS_PROTOCOL_ASAN_RUNTIME_DIR)
-	# The runtime goes next to the executable, ahead of PATH, where vcvars64
-	# puts MSVC's own ASan runtime of the same name. Listing the cases runs
-	# the executable, so this comes first.
-	add_custom_command(TARGET IcarusProtocol.Tests POST_BUILD
-		COMMAND "$<IF:$<CONFIG:Asan>,${CMAKE_COMMAND};-E;copy_if_different;${ICARUS_PROTOCOL_ASAN_RUNTIME_DIR}/clang_rt.asan_dynamic-x86_64.dll;$<TARGET_FILE_DIR:IcarusProtocol.Tests>,${CMAKE_COMMAND};-E;true>"
-		COMMAND_EXPAND_LISTS
-		VERBATIM)
-endif()
+# The ASan runtime next to the executable, ahead of PATH, where vcvars64
+# puts MSVC's own of that name, in the Asan configuration and in the fuzz
+# tree. Listing the cases runs the executable, so this comes first.
+icarus_protocol_copy_asan_runtime(IcarusProtocol.Tests)
 
 # Listed per config: one list for all configs would let ctest -C Debug run
 # the executable of whichever config was built last.
