@@ -41,6 +41,23 @@
 			"cacheVariables": {
 				"CMAKE_MSVC_DEBUG_INFORMATION_FORMAT": "ProgramDatabase"
 			}
+		},
+		{
+			"name": "fuzz",
+			"displayName": "Ninja Multi-Config, clang-cl, libFuzzer and ASan",
+			"inherits": "base",
+			"generator": "Ninja Multi-Config",
+			"architecture": {
+				"value": "x64",
+				"strategy": "external"
+			},
+			"cacheVariables": {
+				"CMAKE_C_COMPILER": "$env{VCINSTALLDIR}Tools/Llvm/x64/bin/clang-cl.exe",
+				"CMAKE_CXX_COMPILER": "$env{VCINSTALLDIR}Tools/Llvm/x64/bin/clang-cl.exe",
+				"CMAKE_CONFIGURATION_TYPES": "Release",
+				"CMAKE_MSVC_RUNTIME_LIBRARY": "MultiThreaded",
+				"ICARUS_PROTOCOL_FUZZ": "ON"
+			}
 		}
 	],
 	"buildPresets": [
@@ -59,6 +76,11 @@
 			"displayName": "The Asan configuration of the ninja tree",
 			"configurePreset": "ninja",
 			"configuration": "Asan"
+		},
+		{
+			"name": "fuzz",
+			"configurePreset": "fuzz",
+			"configuration": "Release"
 		}
 	],
 	"testPresets": [

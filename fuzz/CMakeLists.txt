@@ -13,11 +13,25 @@ set(_replay_test "IcarusProtocol.Replay: the fuzz corpus replays")
 add_test(NAME "${_replay_test}" COMMAND IcarusProtocol.Replay "${_corpus}")
 set_tests_properties("${_replay_test}" PROPERTIES LABELS unit)
 
-if(ICARUS_PROTOCOL_ASAN_RUNTIME_DIR)
-	# The runtime goes next to the executable, ahead of PATH, where vcvars64
-	# puts MSVC's own ASan runtime of the same name.
-	add_custom_command(TARGET IcarusProtocol.Replay POST_BUILD
-		COMMAND "$<IF:$<CONFIG:Asan>,${CMAKE_COMMAND};-E;copy_if_different;${ICARUS_PROTOCOL_ASAN_RUNTIME_DIR}/clang_rt.asan_dynamic-x86_64.dll;$<TARGET_FILE_DIR:IcarusProtocol.Replay>,${CMAKE_COMMAND};-E;true>"
-		COMMAND_EXPAND_LISTS
-		VERBATIM)
+icarus_protocol_copy_asan_runtime(IcarusProtocol.Replay)
+
+if(ICARUS_PROTOCOL_FUZZ)
+	# libFuzzer's runtime brings its own main, so it links only into the
+	# targets that want it; tree-wide it would clash with doctest's main
+	# and the replay's.
+	add_executable(IcarusProtocol.FuzzClientDecode ClientDecode.cpp)
+	add_executable(IcarusProtocol.FuzzServerDecode ServerDecode.cpp)
+	foreach(_target IcarusProtocol.FuzzClientDecode
+	             IcarusProtocol.FuzzServerDecode)
+		target_link_libraries(${_target}
+			PRIVATE Icarus::Protocol absl::log_globals)
+		if(MSVC)
+			target_link_options(${_target} PRIVATE
+				"-wholearchive:${ICARUS_PROTOCOL_FUZZ_RUNTIME_DIR}/clang_rt.fuzzer-x86_64.lib")
+		else()
+			target_link_options(${_target} PRIVATE -fsanitize=fuzzer)
+		endif()
+		icarus_protocol_copy_asan_runtime(${_target})
+		icarus_protocol_warnings(${_target})
+	endforeach()
 endif()
