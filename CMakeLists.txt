@@ -101,6 +101,7 @@ list(APPEND _generated "${_version_header}")
 add_library(IcarusProtocol STATIC
 	include/icarus/protocol/Codec.h
 	src/Codec.cpp
+	src/PhaseGate.cpp
 	src/Rules.cpp
 	src/Rules.h
 	src/Trace.cpp
