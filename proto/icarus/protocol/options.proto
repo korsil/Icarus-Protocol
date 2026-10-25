@@ -1,0 +1,89 @@
+// Custom options for the packet files, and the types they take. Protobuf
+// leaves extension numbers 50000-99999 to an organization's own options.
+edition = "2024";
+
+package icarus.protocol;
+
+import "google/protobuf/descriptor.proto";
+
+// A zero costs no bytes on the wire. A field that must tell "absent" from 0
+// sets EXPLICIT.
+option features.field_presence = IMPLICIT;
+
+// ---------------------------------------------------------------------------
+// Bounds: the limits Decode holds each client packet field to. Extension
+// numbers 50000-50099.
+// ---------------------------------------------------------------------------
+
+// The bounds of one field of a client packet, or of a message inside one.
+// Decode refuses a client packet with a field past its bounds, so no handler
+// sees it. Every string, bytes and repeated field of a client packet declares
+// its maximum, and a test fails on one that doesn't. Server packets have no
+// bounds but the cap.
+//
+// Decode also refuses, with no option, a float that isn't finite, an enum
+// value that is 0 or that the schema doesn't know, and a string that holds a
+// C0 control byte or DEL.
+//
+// Each bound has explicit presence, so one left out is unset rather than 0.
+message Bounds {
+  // string and bytes: the most bytes. A string's limit counts UTF-8 bytes,
+  // not letters.
+  uint32 max_bytes = 1 [features.field_presence = EXPLICIT];
+  // repeated: the most elements.
+  uint32 max_count = 2 [features.field_presence = EXPLICIT];
+
+  // Numbers, and each element of a repeated number. Only for ranges that
+  // never change, such as an angle's: a limit that game rules or game data
+  // set, such as the highest level, stays with the handlers. A double holds
+  // every 32-bit integer and every float exactly.
+  //
+  // The lowest value allowed.
+  double min = 3 [features.field_presence = EXPLICIT];
+  // The highest value allowed.
+  double max = 4 [features.field_presence = EXPLICIT];
+  // Every value is lower than this, as a yaw is lower than 360.
+  double below = 5 [features.field_presence = EXPLICIT];
+}
+
+extend google.protobuf.FieldOptions {
+  // `string login = 1 [(icarus.protocol.bounds).max_bytes = 30];`
+  Bounds bounds = 50000;
+}
+
+// ---------------------------------------------------------------------------
+// The phase gate: which phases accept each client packet. Extension numbers
+// 50100-50199.
+// ---------------------------------------------------------------------------
+
+// The stage a client's connection to a core is in. It decides which client
+// packets the core accepts. The client packet that moves a connection to the
+// next phase is the transition, and no packet announces a phase.
+enum Phase {
+  PHASE_UNSPECIFIED = 0;
+  // A new connection to either core, until the client's Hello.
+  PHASE_HELLO = 1;
+  // On the auth core, after Hello.
+  PHASE_AUTH = 2;
+  // On a channel core, after Hello.
+  PHASE_LOGIN = 3;
+  // After Login, which the core answers with the character list.
+  PHASE_SELECT = 4;
+  // After CharacterSelect, while the client loads the game map EnterWorld
+  // named.
+  PHASE_WORLD_ENTRY = 5;
+  // After WorldReady, with the player character in the game map, alive or
+  // dead.
+  PHASE_WORLD = 6;
+}
+
+// On the fields of ClientPacket. A core closes the connection with
+// "phase violation" on a packet its phase neither accepts nor drops.
+extend google.protobuf.FieldOptions {
+  // The phases that accept the packet, one entry per phase:
+  // `[(accepted_in) = PHASE_AUTH, (accepted_in) = PHASE_LOGIN]`.
+  repeated Phase accepted_in = 50100;
+  // The phases that drop the packet without closing the connection, because
+  // it can still be in flight from the phase before. None yet.
+  repeated Phase dropped_in = 50101;
+}

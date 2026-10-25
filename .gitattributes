@@ -1,0 +1,4 @@
+* text=auto
+
+# The fuzz corpus holds exact bytes, so no line ending may change on checkout
+fuzz/corpus/** -text

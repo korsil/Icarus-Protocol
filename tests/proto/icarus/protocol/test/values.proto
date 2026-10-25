@@ -1,0 +1,24 @@
+// The tests' own schema, for the kinds of field no slice client packet has.
+// It isn't part of the protocol, so it leaves the protocol version as it is.
+edition = "2024";
+
+package icarus.protocol.test;
+
+import "icarus/protocol/options.proto";
+
+option features.field_presence = IMPLICIT;
+
+enum Colour {
+  COLOUR_UNSPECIFIED = 0;
+  COLOUR_RED = 1;
+  COLOUR_GREEN = 2;
+}
+
+message Values {
+  // A float with no bounds.
+  float speed = 1;
+  Colour colour = 2;
+  repeated Colour colours = 3 [(icarus.protocol.bounds).max_count = 2];
+  // A message inside one of its own type.
+  repeated Values children = 4 [(icarus.protocol.bounds).max_count = 2];
+}

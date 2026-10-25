@@ -1,0 +1,139 @@
+// Client packets: what a client sends to a core. They carry no timestamps: a
+// core times what it receives by its own clock, and only echoes Ping's.
+// Yaw is a float in degrees, [0, 360): 0 faces south (+y), 90 east (+x).
+edition = "2024";
+
+package icarus.protocol.client;
+
+import "icarus/protocol/common.proto";
+import "icarus/protocol/options.proto";
+
+// A zero costs no bytes on the wire. A field that must tell "absent" from 0
+// sets EXPLICIT.
+option features.field_presence = IMPLICIT;
+
+// One client packet. The field number of each packet is its packet id. A new
+// packet takes the next free id in its domain's block, from the table in
+// common.proto; ids 1-15 are only for packets sent about once a second or
+// more. An id is never reused once merged: a retired packet's id and field
+// name go into `reserved` here.
+//
+// Each packet lists the phases that accept it, as accepted_in options (see
+// options.proto). A core closes the connection on a packet that its phase
+// doesn't accept.
+message ClientPacket {
+  oneof packet {
+    // 1-15: the most frequent packets.
+    Move move = 1 [(accepted_in) = PHASE_WORLD];
+    Stop stop = 2 [(accepted_in) = PHASE_WORLD];
+    Attack attack = 3 [(accepted_in) = PHASE_WORLD];
+    Hit hit = 4 [(accepted_in) = PHASE_WORLD];
+
+    // 100-149: session.
+    Hello hello = 100 [(accepted_in) = PHASE_HELLO];
+    Credentials credentials = 101 [(accepted_in) = PHASE_AUTH];
+    Login login = 102 [(accepted_in) = PHASE_LOGIN];
+    Ping ping = 103 [
+      (accepted_in) = PHASE_AUTH,
+      (accepted_in) = PHASE_LOGIN,
+      (accepted_in) = PHASE_SELECT,
+      (accepted_in) = PHASE_WORLD_ENTRY,
+      (accepted_in) = PHASE_WORLD
+    ];
+
+    // 150-199: character select.
+    CharacterSelect character_select = 150 [(accepted_in) = PHASE_SELECT];
+
+    // 200-249: world.
+    WorldReady world_ready = 200 [(accepted_in) = PHASE_WORLD_ENTRY];
+
+    // 250-299: combat.
+    Target target = 250 [(accepted_in) = PHASE_WORLD];
+    Restart restart = 251 [(accepted_in) = PHASE_WORLD];
+
+    // 300-349: GM.
+    GmCommand gm_command = 300 [(accepted_in) = PHASE_WORLD];
+  }
+}
+
+// The first packet on every connection. Frozen: two different protocol
+// versions must both understand it, so its id and fields never change.
+message Hello {
+  // The hash of the schema the client was built with.
+  fixed64 protocol_version = 1;
+}
+
+// Logs in to the auth core, which answers AuthOk or Disconnect.
+message Credentials {
+  // The server's LOGIN_MAX_LEN.
+  string login = 1 [(icarus.protocol.bounds).max_bytes = 30];
+  // Travels in plaintext until the connection is encrypted. The server's
+  // PASSWD_MAX_LEN.
+  string password = 2 [
+    debug_redact = true,
+    (icarus.protocol.bounds).max_bytes = 16
+  ];
+}
+
+// Logs in to a channel core with the key from AuthOk. The core answers with
+// the character list.
+message Login {
+  fixed64 login_key = 1;
+}
+
+// Plays a character from the character list. The core answers EnterWorld.
+message CharacterSelect {
+  // The character's id in the character list.
+  uint32 id = 1;
+}
+
+// The game map EnterWorld named is loaded. The core adds the player
+// character, and its Spawn is the answer.
+message WorldReady {}
+
+// Sent every 5 s in every phase after Hello; the core answers Pong.
+message Ping {
+  // The client's own clock, which Pong carries back.
+  uint64 client_ms = 1;
+}
+
+// The player character heads for `destination`.
+message Move {
+  icarus.protocol.Position destination = 1;
+  float yaw = 2 [(icarus.protocol.bounds) = { min: 0 below: 360 }];
+}
+
+message Stop {
+  icarus.protocol.Position position = 1;
+  float yaw = 2 [(icarus.protocol.bounds) = { min: 0 below: 360 }];
+}
+
+// The player character starts one attack at `position`.
+message Attack {
+  icarus.protocol.Position position = 1;
+  float yaw = 2 [(icarus.protocol.bounds) = { min: 0 below: 360 }];
+  // The attack's step in its combo, from 0. The server has eight combo
+  // attack motions, MOTION_COMBO_ATTACK_1 to MOTION_COMBO_ATTACK_8.
+  uint32 step = 3 [(icarus.protocol.bounds).max = 7];
+}
+
+// The current attack lands on a character.
+message Hit {
+  // A VID.
+  uint32 victim = 1;
+}
+
+// Sets the player's target; 0 clears it.
+message Target {
+  uint32 vid = 1;
+}
+
+// Brings the dead player character back to life where it fell.
+message Restart {}
+
+// A GM command as the core's command interpreter reads it, such as
+// "group 101".
+message GmCommand {
+  // The command word buffer in the server's interpret_command.
+  string text = 1 [(icarus.protocol.bounds).max_bytes = 128];
+}
