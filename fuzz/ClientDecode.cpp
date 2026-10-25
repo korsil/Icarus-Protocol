@@ -1,6 +1,6 @@
-// The client Decode under libFuzzer. fuzz/corpus/client seeds it; a short
-// run proves no crash, a long one hunts (the README's Fuzzing section says
-// how).
+// The client Decode under libFuzzer, seeded from fuzz/corpus/client. The
+// README's Fuzzing section gives the commands for a one-minute run and a
+// longer session.
 
 #include "Harness.h"
 

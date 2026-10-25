@@ -73,8 +73,8 @@ them: `IcarusProtocol.Cxx20` holds those objects, and nothing links them.
 
 Each doctest test case is one CTest test, labelled with its doctest test
 suite. Every case belongs to the suite `unit`, and the build fails on a case
-outside it. `IcarusProtocol.Replay: the fuzz corpus replays` rides along in
-both legs, running every committed fuzz input through the same harness the
+outside it. `IcarusProtocol.Replay: the fuzz corpus replays` runs in both
+legs too: it runs every committed fuzz input through the same harness the
 libFuzzer targets run (see Fuzzing).
 
 ## Fuzzing
