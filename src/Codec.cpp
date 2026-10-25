@@ -1,3 +1,4 @@
+#include "DescriptorName.h"
 #include "Rules.h"
 
 #include <icarus/protocol/Codec.h>
@@ -24,14 +25,6 @@ namespace icarus::protocol
 		{
 			static const Rules rules(Envelope::descriptor(), Rules::Kind::Text);
 			return rules;
-		}
-
-		// Generated descriptors live as long as the program.
-		std::string_view
-		FullName(const google::protobuf::FieldDescriptor &field)
-		{
-			const auto name = field.full_name();
-			return { name.data(), name.size() };
 		}
 
 		// "client packet Hello (id 100)", for log lines.
@@ -61,7 +54,8 @@ namespace icarus::protocol
 			{
 				ABSL_LOG(ERROR)
 				    << "Not encoding " << Named(packet, direction) << ": "
-				    << FullName(*broken.field) << " isn't valid UTF-8";
+				    << DescriptorName(broken.field->full_name())
+				    << " isn't valid UTF-8";
 				return false;
 			}
 			AppendLengthPrefix(out, length);
@@ -156,7 +150,7 @@ namespace icarus::protocol
 		    broken.field != nullptr)
 		{
 			DecodeResult malformed = Malformed(broken.reason);
-			malformed.field = FullName(*broken.field);
+			malformed.field = DescriptorName(broken.field->full_name());
 			return malformed;
 		}
 		return result;

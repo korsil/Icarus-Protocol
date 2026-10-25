@@ -8,7 +8,10 @@
 #include <string>
 
 // The rules Decode holds client packets to, on the tests' own schema: kinds
-// of field that no slice client packet has.
+// of field that no slice client packet has, a repeated field, an enum and a
+// message inside one of its own type. Decode takes only a ClientPacket, so
+// these cases reach Rules directly; once a client packet has such a field,
+// its case belongs in BoundsTests, through Decode.
 namespace
 {
 

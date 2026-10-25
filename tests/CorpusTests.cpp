@@ -1,5 +1,6 @@
 #include "Packets.h"
 
+#include <fuzz/Corpus.h>
 #include <icarus/protocol/Codec.h>
 
 #include <doctest/doctest.h>
@@ -8,9 +9,9 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
-#include <iterator>
 #include <string>
 #include <system_error>
+#include <utility>
 #include <vector>
 
 namespace
@@ -24,24 +25,6 @@ namespace
 		return std::filesystem::path(ICARUS_PROTOCOL_CORPUS) / direction;
 	}
 
-	// Every input in the corpus, a seed or a finding. A directory that
-	// doesn't read has none.
-	std::vector<std::vector<std::uint8_t>>
-	ReadCorpus(const std::filesystem::path &dir)
-	{
-		std::vector<std::vector<std::uint8_t>> inputs;
-		std::error_code error;
-		for (auto entry = std::filesystem::directory_iterator(dir, error);
-		     entry != std::filesystem::directory_iterator();
-		     entry.increment(error))
-		{
-			std::ifstream file(entry->path(), std::ios::binary);
-			inputs.emplace_back(std::istreambuf_iterator<char>(file),
-			                    std::istreambuf_iterator<char>());
-		}
-		return inputs;
-	}
-
 	void WriteSeed(const std::filesystem::path &dir, const std::string &name,
 	               const std::vector<std::uint8_t> &bytes)
 	{
@@ -52,7 +35,7 @@ namespace
 		           static_cast<std::streamsize>(bytes.size()));
 	}
 
-	bool UpdateCorpusSet()
+	bool UpdateCorpusRequested()
 	{
 #ifdef _MSC_VER
 #pragma warning(push)
@@ -72,9 +55,15 @@ namespace
 		const char *direction =
 		    std::is_same_v<Envelope, ClientPacket> ? "client" : "server";
 		const std::filesystem::path dir = CorpusDir(direction);
-		const bool update = UpdateCorpusSet();
-		const std::vector<std::vector<std::uint8_t>> corpus =
-		    update ? std::vector<std::vector<std::uint8_t>>{} : ReadCorpus(dir);
+		const bool update = UpdateCorpusRequested();
+		std::vector<std::vector<std::uint8_t>> corpus;
+		if (!update)
+		{
+			std::string problem;
+			auto read = icarus::protocol::fuzz::ReadCorpus(dir, problem);
+			REQUIRE_MESSAGE(read.has_value(), problem);
+			corpus = std::move(*read);
+		}
 		for (const auto *packet : Packets::PacketsOf<Envelope>())
 		{
 			CAPTURE(packet->name());

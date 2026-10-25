@@ -110,6 +110,7 @@ list(APPEND _generated "${_version_header}")
 set(_sources
 	include/icarus/protocol/Codec.h
 	src/Codec.cpp
+	src/DescriptorName.h
 	src/PhaseGate.cpp
 	src/Rules.cpp
 	src/Rules.h
