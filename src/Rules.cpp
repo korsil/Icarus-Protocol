@@ -5,6 +5,7 @@
 // protobuf's own UTF-8 check, the one its parser runs.
 #include <utf8_validity.h>
 
+#include <algorithm>
 #include <cmath>
 #include <string>
 
@@ -73,6 +74,19 @@ namespace icarus::protocol
 			}
 		}
 
+		// C0 (0x00 to 0x1F) or DEL. In valid UTF-8 these bytes are only ever
+		// those characters: every byte of a longer sequence is 0x80 or more.
+		bool HoldsControlByte(const std::string &text)
+		{
+			return std::any_of(text.begin(), text.end(),
+			                   [](const char c)
+			                   {
+				                   const auto byte =
+				                       static_cast<unsigned char>(c);
+				                   return byte < 0x20 || byte == 0x7f;
+			                   });
+		}
+
 	} // namespace
 
 	Rules::Rules(const Descriptor *root, Kind kind) : kind_(kind)
@@ -83,8 +97,8 @@ namespace icarus::protocol
 
 	bool Rules::Rule::Checks() const
 	{
-		return maxCount || maxBytes || utf8 || finite || min || max || below ||
-		       knownEnum;
+		return maxCount || maxBytes || utf8 || noControlBytes || finite ||
+		       min || max || below || knownEnum;
 	}
 
 	bool Rules::Rule::Keeps(double number) const
@@ -113,6 +127,7 @@ namespace icarus::protocol
 		{
 			rule.maxBytes = bounds.max_bytes();
 		}
+		rule.noControlBytes = field.type() == FieldDescriptor::TYPE_STRING;
 		if (IsNumber(field))
 		{
 			rule.finite = field.cpp_type() == FieldDescriptor::CPPTYPE_FLOAT ||
@@ -165,12 +180,12 @@ namespace icarus::protocol
 		return checked;
 	}
 
-	const FieldDescriptor *Rules::Broken(const Message &message) const
+	Rules::Breach Rules::Broken(const Message &message) const
 	{
 		const auto table = tables_.find(message.GetDescriptor());
 		if (table == tables_.end())
 		{
-			return nullptr;
+			return {};
 		}
 		const Reflection *reflection = message.GetReflection();
 		for (const Rule &rule : table->second)
@@ -182,12 +197,12 @@ namespace icarus::protocol
 				if (rule.maxCount &&
 				    static_cast<std::size_t>(count) > *rule.maxCount)
 				{
-					return field;
+					return { field, MalformedReason::OutOfBounds };
 				}
 				for (int i = 0; i < count; ++i)
 				{
-					if (const FieldDescriptor *broken =
-					        Broken(rule, message, i))
+					if (const Breach broken = Broken(rule, message, i);
+					    broken.field != nullptr)
 					{
 						return broken;
 					}
@@ -199,17 +214,18 @@ namespace icarus::protocol
 			{
 				continue;
 			}
-			if (const FieldDescriptor *broken = Broken(rule, message, -1))
+			if (const Breach broken = Broken(rule, message, -1);
+			    broken.field != nullptr)
 			{
 				return broken;
 			}
 		}
-		return nullptr;
+		return {};
 	}
 
 	// `index` is the element of a repeated field, or -1 for a singular one.
-	const FieldDescriptor *
-	Rules::Broken(const Rule &rule, const Message &message, int index) const
+	Rules::Breach Rules::Broken(const Rule &rule, const Message &message,
+	                            int index) const
 	{
 		const FieldDescriptor *field = rule.field;
 		const Reflection *reflection = message.GetReflection();
@@ -228,10 +244,19 @@ namespace icarus::protocol
 			        ? reflection->GetRepeatedStringReference(message, field,
 			                                                 index, &scratch)
 			        : reflection->GetStringReference(message, field, &scratch);
-			const bool keeps =
-			    (!rule.maxBytes || value.size() <= *rule.maxBytes) &&
-			    (!rule.utf8 || utf8_range::IsStructurallyValid(value));
-			return keeps ? nullptr : field;
+			if (rule.maxBytes && value.size() > *rule.maxBytes)
+			{
+				return { field, MalformedReason::OutOfBounds };
+			}
+			if (rule.utf8 && !utf8_range::IsStructurallyValid(value))
+			{
+				return { field, MalformedReason::ParseFailure };
+			}
+			if (rule.noControlBytes && HoldsControlByte(value))
+			{
+				return { field, MalformedReason::ControlByte };
+			}
+			return {};
 		}
 		case FieldDescriptor::CPPTYPE_ENUM:
 		{
@@ -242,13 +267,19 @@ namespace icarus::protocol
 			const bool known =
 			    value != 0 &&
 			    field->enum_type()->FindValueByNumber(value) != nullptr;
-			return rule.knownEnum && !known ? field : nullptr;
+			if (rule.knownEnum && !known)
+			{
+				return { field, MalformedReason::OutOfBounds };
+			}
+			return {};
 		}
 		default:
-			return IsNumber(*field) &&
-			               !rule.Keeps(NumberIn(message, field, index))
-			           ? field
-			           : nullptr;
+			if (IsNumber(*field) &&
+			    !rule.Keeps(NumberIn(message, field, index)))
+			{
+				return { field, MalformedReason::OutOfBounds };
+			}
+			return {};
 		}
 	}
 

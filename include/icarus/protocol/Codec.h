@@ -44,7 +44,12 @@ namespace icarus::protocol
 		// A field of a client packet is past its bounds (options.proto): over
 		// its maximum or under its minimum, a float that isn't finite, or an
 		// enum value that is 0 or that the schema doesn't know.
-		OutOfBounds
+		OutOfBounds,
+		// A string of a client packet holds a C0 control byte (0x00 to 0x1F,
+		// tab and line breaks among them) or DEL (0x7F). The server copies
+		// strings with C string calls, which a NUL cuts short, and no client
+		// string is text of more than one line.
+		ControlByte
 	};
 
 	struct DecodeResult
@@ -54,7 +59,7 @@ namespace icarus::protocol
 		// NeedMore: the whole packet's size once the length is read, else 0.
 		std::size_t size;
 		MalformedReason reason;
-		// OutOfBounds: the field's full name, such as
+		// OutOfBounds and ControlByte: the field's full name, such as
 		// "icarus.protocol.client.Credentials.login". Empty otherwise.
 		std::string_view field = {};
 	};
@@ -62,7 +67,8 @@ namespace icarus::protocol
 	// Decodes the packet at the start of `data` into `out`, which may live on
 	// an Arena. Over-cap lengths are refused as soon as the length is read:
 	// after at most 2 bytes for a client packet and 3 for a server packet. A
-	// client packet must also keep its fields' bounds.
+	// client packet must also keep its fields' bounds, and its strings must
+	// hold no control byte.
 	DecodeResult Decode(const std::uint8_t *data, std::size_t size,
 	                    client::ClientPacket &out);
 	DecodeResult Decode(const std::uint8_t *data, std::size_t size,

@@ -56,11 +56,12 @@ namespace icarus::protocol
 				return false;
 			}
 			// Serializing would only log invalid UTF-8, and send it.
-			if (const auto *field = TextIn<Packet>().Broken(packet))
+			if (const Rules::Breach broken = TextIn<Packet>().Broken(packet);
+			    broken.field != nullptr)
 			{
 				ABSL_LOG(ERROR)
 				    << "Not encoding " << Named(packet, direction) << ": "
-				    << FullName(*field) << " isn't valid UTF-8";
+				    << FullName(*broken.field) << " isn't valid UTF-8";
 				return false;
 			}
 			AppendLengthPrefix(out, length);
@@ -151,11 +152,12 @@ namespace icarus::protocol
 		{
 			return result;
 		}
-		if (const auto *field = ClientBounds().Broken(out))
+		if (const Rules::Breach broken = ClientBounds().Broken(out);
+		    broken.field != nullptr)
 		{
-			DecodeResult outOfBounds = Malformed(MalformedReason::OutOfBounds);
-			outOfBounds.field = FullName(*field);
-			return outOfBounds;
+			DecodeResult malformed = Malformed(broken.reason);
+			malformed.field = FullName(*broken.field);
+			return malformed;
 		}
 		return result;
 	}

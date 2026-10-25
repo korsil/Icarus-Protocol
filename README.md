@@ -93,7 +93,9 @@ too, so a finding replays in `check` once it is in the corpus.
 The corpus is committed, one directory per direction under `fuzz/corpus/`.
 Each packet's encoding from the round-trip test seeds it; a unit case fails
 when a seed goes stale, and running it with `ICARUS_PROTOCOL_UPDATE_CORPUS`
-set rewrites the seeds.
+set rewrites the seeds. Seeds named after what they hold, such as
+`client/credentials_nul`, are packets `Decode` refuses, written by hand so
+the fuzzer starts next to that rule too; the update leaves them alone.
 
 A short run of each target, about a minute, belongs in a ticket that touches
 the codec or the schema. libFuzzer writes the inputs it keeps into the
@@ -264,16 +266,28 @@ float yaw = 2 [(icarus.protocol.bounds) = { min: 0 below: 360 }];
 | `yaw` in `Move`, `Stop` and `Attack` | [0, 360) | degrees |
 | `Attack.step` | at most 7 | the server's eight combo attack motions, counted from 0 |
 
-`Decode` also refuses two things in every client packet with no option: a
-float that isn't finite, and an enum value that is 0 or that the schema
-doesn't know. Enums are open in edition 2024, so a parsed packet keeps a value
-it doesn't know.
+`Decode` also refuses three things in every client packet with no option: a
+float that isn't finite, an enum value that is 0 or that the schema doesn't
+know, and a string that holds a C0 control byte (0x00 to 0x1F) or DEL (0x7F).
+Enums are open in edition 2024, so a parsed packet keeps a value it doesn't
+know.
+
+No client string needs a control byte. The server copies strings with C
+string calls, so a NUL would cut `Credentials.login` short after `Decode`
+passed it. Tab and the line breaks are refused too, since no client string is
+text of more than one line. The legacy client never typed one: its edit lines
+take Enter as send and Tab as a focus key (`CIME::WMChar` in
+`EterLib/IME.cpp`, `CPythonIME::OnWM_CHAR` in `UserInterface/PythonIME.cpp`),
+and only a paste could carry one in. The server's `interpret_command` splits a
+GM command's words at any white space (`first_cmd` in `game/src/utils.cpp`),
+so a space does what a tab would.
 
 The first time it runs, `Decode` reads the options into one rule table per
 message type under `ClientPacket`, then walks the table for each client packet
 it parses. A type with nothing to check has an empty table. A broken rule gives
-`Malformed`, with reason `OutOfBounds` and the field's full name in
-`DecodeResult::field`, such as `icarus.protocol.client.Credentials.login`.
+`Malformed`, with reason `ControlByte` for a control byte and `OutOfBounds` for
+the rest, and the field's full name in `DecodeResult::field`, such as
+`icarus.protocol.client.Credentials.login`.
 
 Rules that depend on game state, such as a position inside the current game map
 or a VID that exists, stay with the handlers. They answer as the game does
@@ -421,9 +435,10 @@ for a server packet.
   after at most 2 bytes for a client packet and 3 for a server packet, before
   the body is buffered), a length with a redundant byte, an envelope that
   doesn't parse, holds no packet or holds an unknown packet id, or a client
-  packet field out of its bounds (see Bounds). A string that isn't valid UTF-8
-  doesn't parse: both schema files keep edition 2024's `utf8_validation`
-  default, `VERIFY`, and protobuf logs one error line naming the field.
+  packet field out of its bounds or a client string with a control byte (see
+  Bounds). A string that isn't valid UTF-8 doesn't parse: both schema files
+  keep edition 2024's `utf8_validation` default, `VERIFY`, and protobuf logs
+  one error line naming the field.
 - `Encode(packet, out)` appends the length and the envelope. An over-cap
   packet appends nothing, is logged through abseil, and returns false. So does
   a packet with a string that isn't valid UTF-8, in either direction:
