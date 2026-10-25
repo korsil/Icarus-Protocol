@@ -67,6 +67,10 @@ configuration of the `ninja` tree rather than a tree of its own. It needs
 nothing but a VS 2026 developer shell and network access for the first
 download.
 
+The tree builds as C++17, as the server builds it, and each build also
+compiles the library and its generated code as C++20, as ReIcarus builds
+them: `IcarusProtocol.Cxx20` holds those objects, and nothing links them.
+
 Each doctest test case is one CTest test, labelled with its doctest test
 suite. Every case belongs to the suite `unit`, and the build fails on a case
 outside it. `IcarusProtocol.Replay: the fuzz corpus replays` rides along in

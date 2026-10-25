@@ -107,7 +107,7 @@ add_custom_command(
 	VERBATIM)
 list(APPEND _generated "${_version_header}")
 
-add_library(IcarusProtocol STATIC
+set(_sources
 	include/icarus/protocol/Codec.h
 	src/Codec.cpp
 	src/PhaseGate.cpp
@@ -115,6 +115,7 @@ add_library(IcarusProtocol STATIC
 	src/Rules.h
 	src/Trace.cpp
 	${_generated})
+add_library(IcarusProtocol STATIC ${_sources})
 add_library(Icarus::Protocol ALIAS IcarusProtocol)
 target_include_directories(IcarusProtocol PUBLIC
 	"${CMAKE_CURRENT_SOURCE_DIR}/include"
@@ -125,6 +126,21 @@ target_link_libraries(IcarusProtocol
 	PUBLIC protobuf::libprotobuf
 	PRIVATE absl::log absl::strings utf8_validity)
 icarus_protocol_warnings(IcarusProtocol)
+
+if(PROJECT_IS_TOP_LEVEL AND CMAKE_CXX_STANDARD EQUAL 17)
+	# ReIcarus builds the library as C++20 and the server as C++17, so the
+	# check builds it both ways: this copy compiles the same sources and the
+	# generated code as C++20, into objects nothing links. A link would mix
+	# them with abseil built as C++17, whose *_ordering types differ.
+	add_library(IcarusProtocol.Cxx20 OBJECT ${_sources})
+	set_target_properties(IcarusProtocol.Cxx20 PROPERTIES CXX_STANDARD 20)
+	target_include_directories(IcarusProtocol.Cxx20 PRIVATE
+		"${CMAKE_CURRENT_SOURCE_DIR}/include"
+		"${_generated_dir}")
+	target_link_libraries(IcarusProtocol.Cxx20
+		PRIVATE protobuf::libprotobuf absl::log absl::strings utf8_validity)
+	icarus_protocol_warnings(IcarusProtocol.Cxx20)
+endif()
 # The generated parse tables take offsetof of fields in classes that aren't
 # standard-layout.
 set_source_files_properties(${_generated} PROPERTIES
