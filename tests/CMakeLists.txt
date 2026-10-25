@@ -24,9 +24,10 @@ set_source_files_properties(${_test_generated} PROPERTIES
 	COMPILE_OPTIONS "$<$<CXX_COMPILER_ID:Clang,GNU>:-Wno-invalid-offsetof>")
 
 add_executable(IcarusProtocol.Tests ${_sources} ${_test_generated})
-# The rules tests reach the codec's Rules, in src/, for the tests' schema.
+# The rules tests reach the codec's Rules, in src/, for the tests' schema,
+# and the corpus test reads the corpus with fuzz/Corpus.h.
 target_include_directories(IcarusProtocol.Tests PRIVATE
-	"${_test_generated_dir}" "${PROJECT_SOURCE_DIR}/src")
+	"${_test_generated_dir}" "${PROJECT_SOURCE_DIR}/src" "${PROJECT_SOURCE_DIR}")
 target_link_libraries(IcarusProtocol.Tests PRIVATE
 	Icarus::Protocol doctest::doctest absl::log_sink absl::log_sink_registry)
 # The standard headers rather than doctest's own declarations of std, so a

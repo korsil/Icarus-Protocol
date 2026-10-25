@@ -1,3 +1,5 @@
+#include "DescriptorName.h"
+
 #include <icarus/protocol/Codec.h>
 
 #include <google/protobuf/descriptor.h>
@@ -25,9 +27,7 @@ namespace icarus::protocol
 			{
 				return {};
 			}
-			// Generated descriptors live as long as the program.
-			const auto name = packet->message_type()->name();
-			return { name.data(), name.size() };
+			return DescriptorName(packet->message_type()->name());
 		}
 
 		using google::protobuf::TextFormat;

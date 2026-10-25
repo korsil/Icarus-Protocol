@@ -12,6 +12,7 @@
 #include <cstdint>
 #include <set>
 #include <string>
+#include <type_traits>
 #include <vector>
 
 namespace Packets
@@ -60,13 +61,14 @@ namespace Packets
 		return fields;
 	}
 
-	inline void FillEveryField(google::protobuf::Message &message);
+	inline void FillEveryField(google::protobuf::Message &message,
+	                           const std::string &text);
 
 	// Sets `field` of `message` to a value other than its default, or adds
-	// one if it is repeated. Strings hold a line break and a non-ASCII
-	// letter, so a test that prints a packet sees both.
+	// one if it is repeated. Strings get `text`.
 	inline void FillField(google::protobuf::Message &message,
-	                      const google::protobuf::FieldDescriptor *field)
+	                      const google::protobuf::FieldDescriptor *field,
+	                      const std::string &text)
 	{
 		using google::protobuf::FieldDescriptor;
 		const google::protobuf::Reflection *reflection =
@@ -154,7 +156,7 @@ namespace Packets
 			const std::string value =
 			    field->type() == FieldDescriptor::TYPE_BYTES
 			        ? std::string("\x00\xff", 2)
-			        : std::string("T\xc3\xabst\n");
+			        : text;
 			if (repeated)
 			{
 				reflection->AddString(&message, field, value);
@@ -168,7 +170,8 @@ namespace Packets
 		case FieldDescriptor::CPPTYPE_MESSAGE:
 			FillEveryField(repeated
 			                   ? *reflection->AddMessage(&message, field)
-			                   : *reflection->MutableMessage(&message, field));
+			                   : *reflection->MutableMessage(&message, field),
+			               text);
 			break;
 		default:
 			FAIL("No value to fill " << field->full_name() << " with");
@@ -177,8 +180,9 @@ namespace Packets
 
 	// Sets every field of `message`, and of the messages inside it, to a value
 	// other than its default, so each one is on the wire. Repeated fields get
-	// two elements.
-	inline void FillEveryField(google::protobuf::Message &message)
+	// two elements, and strings get `text`.
+	inline void FillEveryField(google::protobuf::Message &message,
+	                           const std::string &text)
 	{
 		const google::protobuf::Descriptor *type = message.GetDescriptor();
 		for (int i = 0; i < type->field_count(); ++i)
@@ -186,19 +190,24 @@ namespace Packets
 			const google::protobuf::FieldDescriptor *field = type->field(i);
 			for (int n = field->is_repeated() ? 2 : 1; n > 0; --n)
 			{
-				FillField(message, field);
+				FillField(message, field, text);
 			}
 		}
 	}
 
 	// An envelope holding `packet`, one of PacketsOf<Envelope>(), with every
-	// field filled.
+	// field filled. Its strings hold a non-ASCII letter, and a server
+	// packet's a line break too, so a test that prints a packet sees both.
+	// Decode refuses a line break in a client string.
 	template <typename Envelope>
 	Envelope Filled(const google::protobuf::FieldDescriptor *packet)
 	{
 		Envelope envelope;
 		FillEveryField(
-		    *envelope.GetReflection()->MutableMessage(&envelope, packet));
+		    *envelope.GetReflection()->MutableMessage(&envelope, packet),
+		    std::is_same_v<Envelope, icarus::protocol::client::ClientPacket>
+		        ? "T\xc3\xabst"
+		        : "T\xc3\xabst\n");
 		return envelope;
 	}
 

@@ -7,6 +7,7 @@
 #include <cmath>
 #include <cstdint>
 #include <limits>
+#include <set>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -27,13 +28,19 @@ namespace
 		return icarus::protocol::Decode(bytes.data(), bytes.size(), decoded);
 	}
 
-	void CheckOutOfBounds(const ClientPacket &packet, std::string_view field)
+	void CheckMalformed(const ClientPacket &packet, MalformedReason reason,
+	                    std::string_view field)
 	{
 		const DecodeResult result = Decoded(packet);
 		CHECK(result.status == DecodeStatus::Malformed);
-		CHECK(result.reason == MalformedReason::OutOfBounds);
+		CHECK(result.reason == reason);
 		CHECK(result.size == 0);
 		CHECK(result.field == field);
+	}
+
+	void CheckOutOfBounds(const ClientPacket &packet, std::string_view field)
+	{
+		CheckMalformed(packet, MalformedReason::OutOfBounds, field);
 	}
 
 	// `within` decodes, and `past`, the same packet with `field` one step
@@ -141,13 +148,76 @@ TEST_SUITE("unit")
 		CheckOutOfBounds(packet, "icarus.protocol.client.Stop.yaw");
 	}
 
+	TEST_CASE("A client string with a control byte or DEL is malformed, "
+	          "naming the field")
+	{
+		using google::protobuf::FieldDescriptor;
+		// Every string of every client packet, Credentials.login and
+		// password and GmCommand.text among them.
+		std::set<std::string> checked;
+		for (const auto *packet : Packets::PacketsOf<ClientPacket>())
+		{
+			const google::protobuf::Descriptor *type = packet->message_type();
+			for (int i = 0; i < type->field_count(); ++i)
+			{
+				const FieldDescriptor *field = type->field(i);
+				if (field->type() != FieldDescriptor::TYPE_STRING)
+				{
+					continue;
+				}
+				CAPTURE(field->full_name());
+				checked.insert(std::string(field->full_name()));
+				const auto withText = [&](const std::string &text)
+				{
+					ClientPacket envelope;
+					google::protobuf::Message *message =
+					    envelope.GetReflection()->MutableMessage(&envelope,
+					                                             packet);
+					message->GetReflection()->SetString(message, field, text);
+					return envelope;
+				};
+				// A space, a tilde and a non-ASCII letter are text.
+				CHECK(Decoded(withText("a ~\xc3\xab")).status ==
+				      DecodeStatus::Complete);
+				for (int byte = 0; byte <= 0x7f; ++byte)
+				{
+					if (byte >= 0x20 && byte < 0x7f)
+					{
+						continue;
+					}
+					CAPTURE(byte);
+					CheckMalformed(withText(std::string("a") +
+					                        static_cast<char>(byte) + "b"),
+					               MalformedReason::ControlByte,
+					               field->full_name());
+				}
+			}
+		}
+		// A string inside a message inside a packet would need a walk of its
+		// own here.
+		std::set<std::string> strings;
+		for (const auto *field :
+		     Packets::FieldsUnder(ClientPacket::descriptor()))
+		{
+			if (field->type() == FieldDescriptor::TYPE_STRING)
+			{
+				strings.insert(std::string(field->full_name()));
+			}
+		}
+		CHECK(checked == strings);
+		CHECK(checked.count("icarus.protocol.client.Credentials.login") == 1);
+		CHECK(checked.count("icarus.protocol.client.Credentials.password") ==
+		      1);
+		CHECK(checked.count("icarus.protocol.client.GmCommand.text") == 1);
+	}
+
 	TEST_CASE("A server packet is bounded only by the cap")
 	{
 		ServerPacket packet;
 		auto *spawn = packet.mutable_spawn();
 		spawn->set_kind(icarus::protocol::server::Spawn::KIND_UNSPECIFIED);
 		spawn->set_yaw(std::numeric_limits<float>::quiet_NaN());
-		spawn->set_name(std::string(4000, 'n'));
+		spawn->set_name(std::string(4000, 'n') + "\t\n\x01\x7f");
 		const std::vector<std::uint8_t> bytes = Packets::Encoded(packet);
 
 		ServerPacket decoded;

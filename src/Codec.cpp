@@ -1,3 +1,4 @@
+#include "DescriptorName.h"
 #include "Rules.h"
 
 #include <icarus/protocol/Codec.h>
@@ -26,14 +27,6 @@ namespace icarus::protocol
 			return rules;
 		}
 
-		// Generated descriptors live as long as the program.
-		std::string_view
-		FullName(const google::protobuf::FieldDescriptor &field)
-		{
-			const auto name = field.full_name();
-			return { name.data(), name.size() };
-		}
-
 		// "client packet Hello (id 100)", for log lines.
 		template <typename Packet>
 		std::string Named(const Packet &packet, std::string_view direction)
@@ -56,11 +49,13 @@ namespace icarus::protocol
 				return false;
 			}
 			// Serializing would only log invalid UTF-8, and send it.
-			if (const auto *field = TextIn<Packet>().Broken(packet))
+			if (const Rules::Breach broken = TextIn<Packet>().Broken(packet);
+			    broken.field != nullptr)
 			{
 				ABSL_LOG(ERROR)
 				    << "Not encoding " << Named(packet, direction) << ": "
-				    << FullName(*field) << " isn't valid UTF-8";
+				    << DescriptorName(broken.field->full_name())
+				    << " isn't valid UTF-8";
 				return false;
 			}
 			AppendLengthPrefix(out, length);
@@ -151,11 +146,12 @@ namespace icarus::protocol
 		{
 			return result;
 		}
-		if (const auto *field = ClientBounds().Broken(out))
+		if (const Rules::Breach broken = ClientBounds().Broken(out);
+		    broken.field != nullptr)
 		{
-			DecodeResult outOfBounds = Malformed(MalformedReason::OutOfBounds);
-			outOfBounds.field = FullName(*field);
-			return outOfBounds;
+			DecodeResult malformed = Malformed(broken.reason);
+			malformed.field = DescriptorName(broken.field->full_name());
+			return malformed;
 		}
 		return result;
 	}

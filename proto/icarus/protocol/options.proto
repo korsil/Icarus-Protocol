@@ -21,8 +21,9 @@ option features.field_presence = IMPLICIT;
 // its maximum, and a test fails on one that doesn't. Server packets have no
 // bounds but the cap.
 //
-// Decode also refuses, with no option, a float that isn't finite and an enum
-// value that is 0 or that the schema doesn't know.
+// Decode also refuses, with no option, a float that isn't finite, an enum
+// value that is 0 or that the schema doesn't know, and a string that holds a
+// C0 control byte or DEL.
 //
 // Each bound has explicit presence, so one left out is unset rather than 0.
 message Bounds {
