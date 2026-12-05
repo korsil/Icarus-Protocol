@@ -66,12 +66,13 @@ cmake --workflow --preset check-msvc
 
 The two are this repo's gate, since no remote CI runs. `check` configures the
 `ninja` tree, builds and tests Debug, then builds and tests Asan. A CMake
-workflow uses a single configure preset for all its steps, which is why the
-ASan build is a configuration of the `ninja` tree rather than a tree of its
-own, and why cl.exe needs `check-msvc`, which configures the `msvc` tree, then
-builds and tests Debug and Release, as the server builds both. The server builds with cl.exe, which warns where clang-cl doesn't,
-and our targets turn warnings into errors. Both need nothing but a VS 2026
-developer shell and network access for the first download.
+workflow uses a single configure preset for all its steps, which is why the ASan
+build is a configuration of the `ninja` tree rather than a tree of its own, and
+why cl.exe needs `check-msvc`, which configures the `msvc` tree, then builds and
+tests Debug and Release, as the server builds both. The server builds with
+cl.exe, which warns where clang-cl doesn't, and our targets turn warnings into
+errors. Both need nothing but a VS 2026 developer shell and network access for
+the first download.
 
 The tree builds as C++17, as the server builds it, and each build also
 compiles the library and its generated code as C++20, as ReIcarus builds
