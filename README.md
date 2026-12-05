@@ -30,12 +30,14 @@ all four, and the two packet headers include `<icarus/protocol/common.pb.h>`.
 
 ## Build
 
-The presets use clang-cl from Visual Studio 2026, so run them from a VS 2026
-developer shell (x64), where `VCINSTALLDIR` is set.
+The presets use clang-cl from Visual Studio 2026, and `msvc` uses its cl.exe,
+so run them from a VS 2026 developer shell (x64), where `VCINSTALLDIR` is set.
 
 | Preset | What |
 |---|---|
 | `ninja` (configure, build, test) | Ninja Multi-Config in `build/ninja`, with the configurations Debug, Release and Asan. The build and test presets use Debug |
+| `msvc` (configure, build, test) | Ninja Multi-Config in `build/msvc` with cl.exe, the server's compiler, Debug and Release. The build and test presets use Debug |
+| `msvc-release` (build, test) | The Release configuration of the `msvc` tree |
 | `asan` (build, test) | The Asan configuration of the `ninja` tree: Release with AddressSanitizer on every target, protobuf and abseil included |
 | `vs2026` (configure, build) | A Visual Studio 2026 solution in `build/vs2026`, ClangCL toolset, Debug and Release |
 | `fuzz` (configure, build) | Ninja Multi-Config in `build/fuzz`, Release only, with the two libFuzzer targets and every target instrumented for libFuzzer and AddressSanitizer on the static CRT |
@@ -51,21 +53,26 @@ ctest --preset asan
 The standalone build is C++17. Our own targets build with `/W4` and warnings
 as errors (`-Wall -Wextra` elsewhere); the generated code also gets
 `-Wno-invalid-offsetof`, since protobuf's parse tables take the offset of
-fields in classes that aren't standard-layout. Dependencies keep their own
-flags.
+fields in classes that aren't standard-layout, and under cl.exe `/wd4100` and
+`/wd4267`, since its parse functions leave parameters unused and a packed field
+passes a `size_t` as an `int`. Dependencies keep their own flags.
 
 ## The `check` workflow
 
 ```
 cmake --workflow --preset check
+cmake --workflow --preset check-msvc
 ```
 
-It is this repo's gate, since no remote CI runs. It configures the `ninja` tree,
-builds and tests Debug, then builds and tests Asan. A CMake workflow uses a
-single configure preset for all its steps, which is why the ASan build is a
-configuration of the `ninja` tree rather than a tree of its own. It needs
-nothing but a VS 2026 developer shell and network access for the first
-download.
+The two are this repo's gate, since no remote CI runs. `check` configures the
+`ninja` tree, builds and tests Debug, then builds and tests Asan. A CMake
+workflow uses a single configure preset for all its steps, which is why the ASan
+build is a configuration of the `ninja` tree rather than a tree of its own, and
+why cl.exe needs `check-msvc`, which configures the `msvc` tree, then builds and
+tests Debug and Release, as the server builds both. The server builds with
+cl.exe, which warns where clang-cl doesn't, and our targets turn warnings into
+errors. Both need nothing but a VS 2026 developer shell and network access for
+the first download.
 
 The tree builds as C++17, as the server builds it, and each build also
 compiles the library and its generated code as C++20, as ReIcarus builds
@@ -190,7 +197,8 @@ checkout with `CPM_IcarusProtocol_SOURCE` in the consumer's gitignored
 }
 ```
 
-Run this repo's `check` workflow before pinning a protocol change.
+Run this repo's `check` and `check-msvc` workflows before pinning a protocol
+change.
 
 ## Schema
 

@@ -142,10 +142,17 @@ if(PROJECT_IS_TOP_LEVEL AND CMAKE_CXX_STANDARD EQUAL 17)
 		PRIVATE protobuf::libprotobuf absl::log absl::strings utf8_validity)
 	icarus_protocol_warnings(IcarusProtocol.Cxx20)
 endif()
-# The generated parse tables take offsetof of fields in classes that aren't
-# standard-layout.
+# What the generated code warns on, which our flags would make errors. Its
+# parse tables take offsetof of fields in classes that aren't standard-layout.
+# Under cl.exe, its parse functions leave parameters such as tc_table and
+# class_data unused (C4100), and a packed field passes its size_t byte size as
+# an int (C4267). tests/ gives its own generated code the same.
+set(_generated_options
+	"$<$<CXX_COMPILER_ID:Clang,GNU>:-Wno-invalid-offsetof>"
+	"$<$<CXX_COMPILER_ID:MSVC>:/wd4100>"
+	"$<$<CXX_COMPILER_ID:MSVC>:/wd4267>")
 set_source_files_properties(${_generated} PROPERTIES
-	COMPILE_OPTIONS "$<$<CXX_COMPILER_ID:Clang,GNU>:-Wno-invalid-offsetof>")
+	COMPILE_OPTIONS "${_generated_options}")
 source_group(TREE "${_generated_dir}" PREFIX generated FILES ${_generated})
 
 if(PROJECT_IS_TOP_LEVEL)

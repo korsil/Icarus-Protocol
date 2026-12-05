@@ -32,6 +32,22 @@
 			}
 		},
 		{
+			"name": "msvc",
+			"displayName": "Ninja Multi-Config, cl.exe, as the server builds it",
+			"inherits": "base",
+			"generator": "Ninja Multi-Config",
+			"architecture": {
+				"value": "x64",
+				"strategy": "external"
+			},
+			"cacheVariables": {
+				"CMAKE_C_COMPILER": "cl.exe",
+				"CMAKE_CXX_COMPILER": "cl.exe",
+				"CMAKE_EXPORT_COMPILE_COMMANDS": "ON",
+				"CMAKE_MSVC_DEBUG_INFORMATION_FORMAT": "Embedded"
+			}
+		},
+		{
 			"name": "vs2026",
 			"displayName": "Visual Studio 2026, ClangCL",
 			"inherits": "base",
@@ -67,6 +83,16 @@
 			"configuration": "Debug"
 		},
 		{
+			"name": "msvc",
+			"configurePreset": "msvc",
+			"configuration": "Debug"
+		},
+		{
+			"name": "msvc-release",
+			"configurePreset": "msvc",
+			"configuration": "Release"
+		},
+		{
 			"name": "vs2026",
 			"configurePreset": "vs2026",
 			"configuration": "Debug"
@@ -88,6 +114,22 @@
 			"name": "ninja",
 			"configurePreset": "ninja",
 			"configuration": "Debug",
+			"output": {
+				"outputOnFailure": true
+			}
+		},
+		{
+			"name": "msvc",
+			"configurePreset": "msvc",
+			"configuration": "Debug",
+			"output": {
+				"outputOnFailure": true
+			}
+		},
+		{
+			"name": "msvc-release",
+			"configurePreset": "msvc",
+			"configuration": "Release",
 			"output": {
 				"outputOnFailure": true
 			}
@@ -117,6 +159,17 @@
 				{ "type": "test", "name": "ninja" },
 				{ "type": "build", "name": "asan" },
 				{ "type": "test", "name": "asan" }
+			]
+		},
+		{
+			"name": "check-msvc",
+			"displayName": "Configure, build and test Debug and Release with cl.exe, the server's compiler",
+			"steps": [
+				{ "type": "configure", "name": "msvc" },
+				{ "type": "build", "name": "msvc" },
+				{ "type": "test", "name": "msvc" },
+				{ "type": "build", "name": "msvc-release" },
+				{ "type": "test", "name": "msvc-release" }
 			]
 		}
 	]

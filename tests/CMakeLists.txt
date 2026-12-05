@@ -21,7 +21,13 @@ add_custom_command(
 	COMMENT "Generating the C++ code for the tests' schema"
 	VERBATIM)
 set_source_files_properties(${_test_generated} PROPERTIES
-	COMPILE_OPTIONS "$<$<CXX_COMPILER_ID:Clang,GNU>:-Wno-invalid-offsetof>")
+	COMPILE_OPTIONS "${_generated_options}")
+# Arena::Create returns from its if-constexpr branches before its fallback,
+# which cl.exe reports in protobuf's arena.h as unreachable code (C4702). The
+# compiler's back end raises it, so the /external:W0 that quiets protobuf's
+# headers misses it.
+set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/DecodeTests.cpp" PROPERTIES
+	COMPILE_OPTIONS "$<$<CXX_COMPILER_ID:MSVC>:/wd4702>")
 
 add_executable(IcarusProtocol.Tests ${_sources} ${_test_generated})
 # The rules tests reach the codec's Rules, in src/, for the tests' schema,
