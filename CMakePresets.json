@@ -88,6 +88,11 @@
 			"configuration": "Debug"
 		},
 		{
+			"name": "msvc-release",
+			"configurePreset": "msvc",
+			"configuration": "Release"
+		},
+		{
 			"name": "vs2026",
 			"configurePreset": "vs2026",
 			"configuration": "Debug"
@@ -122,6 +127,14 @@
 			}
 		},
 		{
+			"name": "msvc-release",
+			"configurePreset": "msvc",
+			"configuration": "Release",
+			"output": {
+				"outputOnFailure": true
+			}
+		},
+		{
 			"name": "asan",
 			"displayName": "The unit tests under AddressSanitizer",
 			"configurePreset": "ninja",
@@ -150,11 +163,13 @@
 		},
 		{
 			"name": "check-msvc",
-			"displayName": "Configure, build and test with cl.exe, the server's compiler",
+			"displayName": "Configure, build and test Debug and Release with cl.exe, the server's compiler",
 			"steps": [
 				{ "type": "configure", "name": "msvc" },
 				{ "type": "build", "name": "msvc" },
-				{ "type": "test", "name": "msvc" }
+				{ "type": "test", "name": "msvc" },
+				{ "type": "build", "name": "msvc-release" },
+				{ "type": "test", "name": "msvc-release" }
 			]
 		}
 	]
