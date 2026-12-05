@@ -159,8 +159,8 @@ CPMAddPackage(
 target_link_libraries(Client PRIVATE Icarus::Protocol)
 ```
 
-- The repo is private; git fetches it through the credential manager that
-  `git push` already uses.
+- The repo is public, so a clone needs no credentials, the server's Docker
+  build included.
 - protobuf, abseil and this library build in the consumer's C++ standard,
   since abseil needs one standard per build: C++20 in ReIcarus, C++17 in the
   server.
