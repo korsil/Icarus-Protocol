@@ -116,33 +116,33 @@ namespace icarus::protocol
 			rule.utf8 = field.type() == FieldDescriptor::TYPE_STRING;
 			return rule;
 		}
-		const Bounds &bounds =
+		const Bounds &limits =
 		    field.options().GetExtension(icarus::protocol::bounds);
-		if (field.is_repeated() && bounds.has_max_count())
+		if (field.is_repeated() && limits.has_max_count())
 		{
-			rule.maxCount = bounds.max_count();
+			rule.maxCount = limits.max_count();
 		}
 		if (field.cpp_type() == FieldDescriptor::CPPTYPE_STRING &&
-		    bounds.has_max_bytes())
+		    limits.has_max_bytes())
 		{
-			rule.maxBytes = bounds.max_bytes();
+			rule.maxBytes = limits.max_bytes();
 		}
 		rule.noControlBytes = field.type() == FieldDescriptor::TYPE_STRING;
 		if (IsNumber(field))
 		{
 			rule.finite = field.cpp_type() == FieldDescriptor::CPPTYPE_FLOAT ||
 			              field.cpp_type() == FieldDescriptor::CPPTYPE_DOUBLE;
-			if (bounds.has_min())
+			if (limits.has_min())
 			{
-				rule.min = bounds.min();
+				rule.min = limits.min();
 			}
-			if (bounds.has_max())
+			if (limits.has_max())
 			{
-				rule.max = bounds.max();
+				rule.max = limits.max();
 			}
-			if (bounds.has_below())
+			if (limits.has_below())
 			{
-				rule.below = bounds.below();
+				rule.below = limits.below();
 			}
 		}
 		rule.knownEnum = field.cpp_type() == FieldDescriptor::CPPTYPE_ENUM;

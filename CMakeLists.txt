@@ -143,9 +143,10 @@ if(PROJECT_IS_TOP_LEVEL AND CMAKE_CXX_STANDARD EQUAL 17)
 	icarus_protocol_warnings(IcarusProtocol.Cxx20)
 endif()
 # The generated parse tables take offsetof of fields in classes that aren't
-# standard-layout.
+# standard-layout. Under cl.exe, the generated parse functions also leave
+# parameters such as tc_table and class_data unused (C4100).
 set_source_files_properties(${_generated} PROPERTIES
-	COMPILE_OPTIONS "$<$<CXX_COMPILER_ID:Clang,GNU>:-Wno-invalid-offsetof>")
+	COMPILE_OPTIONS "$<$<CXX_COMPILER_ID:Clang,GNU>:-Wno-invalid-offsetof>;$<$<CXX_COMPILER_ID:MSVC>:/wd4100>")
 source_group(TREE "${_generated_dir}" PREFIX generated FILES ${_generated})
 
 if(PROJECT_IS_TOP_LEVEL)
